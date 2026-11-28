@@ -179,6 +179,7 @@ jobs:
             build/ab_find.png
             build/ab_play.png
             build/v_*.png
+            build/pomo_*.png
             build/search.png
             build/find.png
             build/chat.png

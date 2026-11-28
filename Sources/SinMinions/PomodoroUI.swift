@@ -63,7 +63,7 @@ final class PomodoroSession {
         timer = nil
         guard state.deadline != nil else { return }
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+            MainActor.assumeIsolated { _ = self?.tick() }
         }
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
@@ -116,6 +116,8 @@ final class PomodoroSession {
         NSApp.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
     }
+
+    func closeJournal() { journal?.close() }
 
     var accent: Color {
         switch prefs.character {
@@ -198,15 +200,27 @@ struct PomodoroBadge: View {
                     Text(session.clock)
                 }
                 if session.prefs.character == .v {
-                    Text(String(repeating: "●", count: session.state.completedWork % 4) +
-                         String(repeating: "○", count: 4 - session.state.completedWork % 4))
+                    let dots = session.state.phase == .longBreak ? 4 : session.state.completedWork % 4
+                    Text(String(repeating: "●", count: dots) + String(repeating: "○", count: 4 - dots))
                 } else if session.prefs.character == .f {
                     ProgressView(value: session.state.remaining(at: session.now), total: Double(session.state.phase.seconds))
                         .progressViewStyle(.linear).frame(width: 55)
                 }
             }.font(.system(size: 9, weight: .bold, design: .monospaced))
-                .padding(2).foregroundStyle(session.accent).background(session.background)
+                .padding(.horizontal, 5).padding(.vertical, 2)
+                .foregroundStyle(session.prefs.character == .v ? session.background : session.accent)
+                .background(session.prefs.character == .v ? session.accent : session.background)
                 .border(session.accent)
+                .overlay(alignment: .topTrailing) {
+                    if session.prefs.character == .v {
+                        Path { path in
+                            path.move(to: .zero)
+                            path.addLine(to: CGPoint(x: 4, y: 4))
+                            path.addLine(to: CGPoint(x: 4, y: 0))
+                            path.closeSubpath()
+                        }.fill(session.background).frame(width: 4, height: 4)
+                    }
+                }
         }
     }
 }
@@ -252,6 +266,7 @@ private struct PomodoroJournal: View {
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
         }.padding().background(session.background).foregroundStyle(session.accent).tint(session.accent)
+            .overlay { Rectangle().strokeBorder(session.accent, lineWidth: 1).allowsHitTesting(false) }
             .preferredColorScheme(.dark)
             .onAppear { draft = session.state.goal; editing = focusGoal }
             .onChange(of: session.state.goal) { _, value in draft = value }

@@ -29,6 +29,8 @@ v_walk
 v_wave
 v_stars
 v_find
+pomo_card
+pomo_journal
 search
 find
 teleport

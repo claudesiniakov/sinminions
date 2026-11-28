@@ -392,7 +392,7 @@ final class CompanionView: NSView {
     func finishPomodoro() {
         switch character {
         case .f: blink()
-        case .v: spin()
+        case .v: vikcha?.react()
         case .ab:
             golden?.setPose(.sit)
             Task { @MainActor [weak self] in
