@@ -145,6 +145,17 @@ private struct GeneralSettings: View {
             }
 
             Section(tr("Система")) {
+                DisclosureGroup(tr("Показывать в меню")) {
+                    ForEach(MenuOption.allCases) { option in
+                        Toggle(option.title, isOn: Binding(get: { prefs.shows(option) }, set: { visible in
+                            if visible { prefs.hiddenMenuOptions.remove(option.rawValue) }
+                            else { prefs.hiddenMenuOptions.insert(option.rawValue) }
+                        }))
+                        .padding(.leading, option.insidePomodoro ? 16 : 0)
+                        .disabled(option.insidePomodoro && !prefs.shows(.pomodoro))
+                    }
+                    Button(tr("Восстановить по умолчанию")) { prefs.hiddenMenuOptions.removeAll() }
+                }
                 Picker(tr("Язык"), selection: $prefs.language) {
                     ForEach(AppLanguage.allCases) { language in
                         Text(language.title).tag(language)

@@ -1,0 +1,284 @@
+import AppKit
+import SwiftUI
+import Observation
+import SinMinionsCore
+
+extension Pomodoro.Phase {
+    var title: String {
+        switch self {
+        case .work: return tr("Работа")
+        case .shortBreak: return tr("Короткий перерыв")
+        case .longBreak: return tr("Длинный перерыв")
+        }
+    }
+}
+
+@MainActor @Observable
+final class PomodoroSession {
+    private(set) var state: Pomodoro
+    private(set) var now = Date()
+    let prefs: Prefs
+    var cardVisible = false
+    var sound: Bool { didSet { UserDefaults.standard.set(sound, forKey: "pomodoro.sound") } }
+    @ObservationIgnored var onFinish: (Pomodoro.Phase) -> Void = { _ in }
+    @ObservationIgnored var onWorkStart: () -> Void = {}
+    @ObservationIgnored var onDisplayChange: () -> Void = {}
+    @ObservationIgnored private var timer: Timer?
+    @ObservationIgnored private var player: NSSound?
+    @ObservationIgnored private var journal: NSWindow?
+    @ObservationIgnored private var sleeping = false
+    private let key = "pomodoro.state.v1"
+
+    init(prefs: Prefs) {
+        self.prefs = prefs
+        state = UserDefaults.standard.data(forKey: "pomodoro.state.v1").flatMap { try? JSONDecoder().decode(Pomodoro.self, from: $0) } ?? Pomodoro()
+        sound = UserDefaults.standard.bool(forKey: "pomodoro.sound")
+    }
+
+    func activate() {
+        tick(silent: true)
+        schedule()
+        let center = NSWorkspace.shared.notificationCenter
+        center.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
+        center.addObserver(self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
+    }
+    @objc private func willSleep() { sleeping = true }
+    @objc private func woke() { tick(silent: true); sleeping = false }
+
+    var clock: String {
+        let seconds = Int(ceil(state.remaining(at: now)))
+        return String(format: "%02d:%02d", seconds / 60, seconds % 60)
+    }
+    var actionTitle: String {
+        if state.deadline != nil { return tr("Пауза") }
+        if state.start != nil { return tr("Продолжить") }
+        return state.phase == .work ? tr("Начать 25 минут") : tr("Начать перерыв") + " · " + clock
+    }
+    private func save() {
+        if let data = try? JSONEncoder().encode(state) { UserDefaults.standard.set(data, forKey: key) }
+        onDisplayChange()
+    }
+    private func schedule() {
+        timer?.invalidate()
+        timer = nil
+        guard state.deadline != nil else { return }
+        let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+    @discardableResult private func tick(silent: Bool = false) -> Bool {
+        now = Date()
+        if let phase = state.expire(at: now) {
+            save()
+            schedule()
+            onFinish(phase)
+            if sound && !silent && !sleeping { play(finished: phase) }
+            return true
+        }
+        onDisplayChange()
+        return false
+    }
+    func toggle() {
+        guard !tick() else { return }
+        let beginWork = state.start == nil && state.phase == .work
+        state.toggle(at: now)
+        save()
+        schedule()
+        if beginWork { onWorkStart() }
+    }
+    func finishEarly() {
+        guard !tick() else { return }
+        state.stop(at: now)
+        save()
+        schedule()
+    }
+    func saveGoal(_ value: String) {
+        state.goal = value.trimmingCharacters(in: .whitespacesAndNewlines)
+        save()
+    }
+    func mark(_ id: UUID) { state.toggleAchievement(id); save() }
+
+    func showJournal(focusGoal: Bool = false) {
+        let window = journal ?? NSWindow(contentRect: NSRect(x: 0,y: 0,width: 480,height: 440),
+                                        styleMask: [.titled,.closable,.resizable], backing: .buffered, defer: false)
+        if journal == nil {
+            window.isReleasedWhenClosed = false
+            window.minSize = NSSize(width: 370,height: 300)
+            window.center()
+            journal = window
+        }
+        if window.contentView == nil || !(window.contentView is NSHostingView<PomodoroJournal>) || focusGoal {
+            window.contentView = NSHostingView(rootView: PomodoroJournal(session: self, focusGoal: focusGoal))
+        }
+        window.title = tr("Журнал Pomodoro")
+        NSApp.activate(ignoringOtherApps: true)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    var accent: Color {
+        switch prefs.character {
+        case .f: return Color(nsColor: CompanionView.Palette.green)
+        case .ab: return Color(red: 0.96, green: 0.82, blue: 0.53)
+        case .v: return Color(nsColor: CompanionView.Palette.vikchaText)
+        }
+    }
+    var background: Color {
+        switch prefs.character {
+        case .f: return Color(nsColor: CompanionView.Palette.panel)
+        case .ab: return Color(red: 0.13, green: 0.06, blue: 0.06)
+        case .v: return Color(nsColor: CompanionView.Palette.vikchaPanel)
+        }
+    }
+
+    func play(finished phase: Pomodoro.Phase) {
+        let notes: [Double]
+        let overtone: Double
+        switch prefs.character {
+        case .f: notes = [660, 440]; overtone = 3
+        case .ab: notes = phase == .work ? [330] : [330, 392]; overtone = 2.72
+        case .v: notes = phase == .work ? [1046, 880, 784] : [659, 880]; overtone = 4
+        }
+        let sequence = prefs.character == .f && phase != .work ? Array(notes.reversed()) : notes
+        let rate = 22050
+        let noteLength = rate / 4
+        var wav = Data()
+        func tag(_ s: String) { wav.append(contentsOf: s.utf8) }
+        func number<T: FixedWidthInteger>(_ n: T) {
+            var v = n.littleEndian
+            withUnsafeBytes(of: &v) { wav.append(contentsOf: $0) }
+        }
+        let size = UInt32(sequence.count * noteLength * 2)
+        tag("RIFF"); number(size + 36); tag("WAVE"); tag("fmt "); number(UInt32(16))
+        number(UInt16(1)); number(UInt16(1)); number(UInt32(rate)); number(UInt32(rate * 2))
+        number(UInt16(2)); number(UInt16(16)); tag("data"); number(size)
+        for frequency in sequence {
+            for i in 0..<noteLength {
+                let t = Double(i) / Double(rate), angle = 2 * Double.pi * frequency * t
+                let envelope = min(1, t * 120) * exp(-t * 14) * min(1, Double(noteLength-i)/90)
+                number(Int16(6500 * envelope * (sin(angle) + 0.28 * sin(angle * overtone))))
+            }
+        }
+        player?.stop()
+        player = NSSound(data: wav)
+        player?.play()
+    }
+}
+
+struct PomodoroControls: View {
+    @Bindable var session: PomodoroSession
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(session.state.phase.title + " · " + session.clock).monospacedDigit()
+            HStack {
+                Button(session.actionTitle) { session.toggle() }
+                if session.state.start != nil {
+                    Button(tr("Завершить")) { session.finishEarly() }
+                }
+                Button(tr("Журнал")) { session.showJournal() }
+            }
+            HStack {
+                Toggle(tr("Звук таймера"), isOn: $session.sound)
+                Button(tr("Прослушать")) { session.play(finished: session.state.phase) }
+            }
+        }.controlSize(.small)
+    }
+}
+
+struct PomodoroBadge: View {
+    let session: PomodoroSession
+    var body: some View {
+        if session.state.start != nil {
+            VStack(spacing: 1) {
+                HStack(spacing: 2) {
+                    if session.state.deadline == nil { Text("Ⅱ") }
+                    if session.state.phase != .work { Text("☕") }
+                    if session.prefs.character == .f { Text("MOTH-OS") }
+                    Text(session.clock)
+                }
+                if session.prefs.character == .v {
+                    Text(String(repeating: "●", count: session.state.completedWork % 4) +
+                         String(repeating: "○", count: 4 - session.state.completedWork % 4))
+                } else if session.prefs.character == .f {
+                    ProgressView(value: session.state.remaining(at: session.now), total: Double(session.state.phase.seconds))
+                        .progressViewStyle(.linear).frame(width: 55)
+                }
+            }.font(.system(size: 9, weight: .bold, design: .monospaced))
+                .padding(2).foregroundStyle(session.accent).background(session.background)
+                .border(session.accent)
+        }
+    }
+}
+
+private struct PomodoroJournal: View {
+    let session: PomodoroSession
+    var focusGoal: Bool
+    @State private var draft = ""
+    @FocusState private var editing: Bool
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(session.state.phase.title + " · " + session.clock).font(.title3.monospacedDigit())
+            HStack {
+                Button(session.actionTitle) { session.toggle() }
+                if session.state.start != nil { Button(tr("Завершить")) { session.finishEarly() } }
+            }
+            HStack {
+                TextField(tr("Цель на этот интервал"), text: $draft)
+                    .focused($editing).onSubmit { session.saveGoal(draft) }
+                Button(tr("Сохранить")) { session.saveGoal(draft) }
+            }
+            Divider()
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 9) {
+                    let days = Dictionary(grouping: session.state.entries) { Calendar.current.startOfDay(for: $0.start) }
+                    ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                        Text(day, style: .date).font(.headline)
+                        ForEach(Array((days[day] ?? []).reversed())) { entry in
+                            HStack(alignment: .top) {
+                                Text(entry.start, style: .time)
+                                Text(String(format: "%d:%02d", entry.seconds / 60, entry.seconds % 60)).monospacedDigit()
+                                VStack(alignment: .leading) {
+                                    Text(entry.goal.isEmpty ? entry.phase.title : entry.goal)
+                                    Text(entry.completed ? tr("Завершён") : tr("Завершён досрочно")).font(.caption)
+                                    if entry.completed && !entry.goal.isEmpty {
+                                        Toggle(tr("Цель достигнута"), isOn: Binding(get: { entry.achieved }, set: { _ in session.mark(entry.id) }))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if days.isEmpty { Text(tr("Здесь появятся завершённые интервалы.")) }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }.padding().background(session.background).foregroundStyle(session.accent).tint(session.accent)
+            .preferredColorScheme(.dark)
+            .onAppear { draft = session.state.goal; editing = focusGoal }
+            .onChange(of: session.state.goal) { _, value in draft = value }
+    }
+}
+
+enum MenuOption: String, CaseIterable, Identifiable {
+    case visibility, nap, corner, chat, help, introduction, pomodoro, countdown, journal, sounds, updates
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .visibility: return tr("Скрыть / показать компаньона")
+        case .nap: return tr("Усыпить / разбудить")
+        case .corner: return tr("Вернуть в угол")
+        case .chat: return tr("Чат (⌥⌘C)")
+        case .help: return tr("Что умеет")
+        case .introduction: return tr("Мастер знакомства…")
+        case .pomodoro: return "Pomodoro"
+        case .countdown: return tr("Остаток времени в названии")
+        case .journal: return tr("Цель и журнал")
+        case .sounds: return tr("Звук и прослушивание сигнала")
+        case .updates: return tr("Версия и обновления")
+        }
+    }
+    var insidePomodoro: Bool { self == .countdown || self == .journal || self == .sounds }
+}
+
+final class TimerBadgeHost: NSHostingView<PomodoroBadge> {
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}

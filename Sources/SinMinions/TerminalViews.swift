@@ -205,6 +205,15 @@ struct ChatScreen: View {
         @Bindable var chat = model.chat
         TerminalFrame(title: model.character.terminalName + " // " + ([model.llmName, model.llmModelName].compactMap { $0 }.joined(separator: " · ").nonEmpty ?? tr("НЕЙРОСЕТЬ")).uppercased(), window: .terminal, model: model) {
             VStack(alignment: .leading, spacing: 8) {
+                if let session = model.pomodoro, session.cardVisible {
+                    HStack(alignment: .top) {
+                        PomodoroControls(session: session)
+                        Spacer()
+                        Button { session.cardVisible = false } label: {
+                            Image(systemName: "xmark").accessibilityLabel(tr("Закрыть"))
+                        }
+                    }
+                }
                 ScrollViewReader { proxy in
                     ScrollView {
                         VStack(alignment: .leading, spacing: 8) {

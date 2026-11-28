@@ -171,6 +171,7 @@ final class ChatSession {
 @MainActor
 @Observable
 final class ConsoleModel {
+    var pomodoro: PomodoroSession?
     enum Screen { case chat, shell }
 
     var screen = Screen.chat {

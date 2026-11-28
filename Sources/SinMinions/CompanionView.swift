@@ -389,6 +389,20 @@ final class CompanionView: NSView {
         }
     }
 
+    func finishPomodoro() {
+        switch character {
+        case .f: blink()
+        case .v: spin()
+        case .ab:
+            golden?.setPose(.sit)
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(1.5))
+                guard let self, !self.sleeping, self.golden?.pose == .sit else { return }
+                self.golden?.setPose(.idle)
+            }
+        }
+    }
+
     func cheer() { golden?.cheer() }
     func setSinging(_ on: Bool) { golden?.setSinging(on) }
     func bow() { golden?.bow() }

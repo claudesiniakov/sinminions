@@ -124,8 +124,14 @@ final class Prefs {
     @ObservationIgnored private let demoStorage = ProcessInfo.processInfo.environment["SINMINIONS_DEMO"] != nil
     @ObservationIgnored private var applying = false
 
+    var hiddenMenuOptions: Set<String> {
+        didSet { defaults.set(Array(hiddenMenuOptions), forKey: "hiddenMenuOptions") }
+    }
+    func shows(_ option: MenuOption) -> Bool { !hiddenMenuOptions.contains(option.rawValue) }
+
     init() {
         let d = UserDefaults.standard
+        hiddenMenuOptions = Set(d.stringArray(forKey: "hiddenMenuOptions") ?? [])
         connections = LLMConnections.decode(d.data(forKey: "llmConnections")) ?? Self.legacyConnections(d)
         vikchaRoute = d.string(forKey: "v.route").flatMap(VikchaRoute.init(rawValue:))
             ?? (d.bool(forKey: "v.windowWalk") ? .windowEdge : .desktop)

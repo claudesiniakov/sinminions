@@ -37,6 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             openOnboarding: { [weak self] in self?.onboarding?.show() }
         )
         self.statusMenu = statusMenu
+        controller.pomodoro.activate()
         controller.onStateChange = { [weak statusMenu] in statusMenu?.refresh() }
         controller.attachLimits { [weak self] connection, key in
             guard let self else { return nil }

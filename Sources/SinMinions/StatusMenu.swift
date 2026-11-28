@@ -14,6 +14,21 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let openHelp: () -> Void
     private let openOnboarding: () -> Void
 
+    private let pomoItem = NSMenuItem(title: "Pomodoro", action: nil, keyEquivalent: "")
+    private let pomoMenu = NSMenu()
+    private let phaseItem = NSMenuItem()
+    private let goalItem = NSMenuItem()
+    private let toggleItem = NSMenuItem()
+    private let stopItem = NSMenuItem()
+    private let editGoalItem = NSMenuItem()
+    private let journalItem = NSMenuItem()
+    private let soundItem = NSMenuItem()
+    private let previewItem = NSMenuItem()
+    private let actionDivider = NSMenuItem.separator()
+    private let versionDivider = NSMenuItem.separator()
+    private let journalDivider = NSMenuItem.separator()
+    private let soundDivider = NSMenuItem.separator()
+
     private let hideItem = NSMenuItem(title: tr("Скрыть"), action: #selector(StatusMenu.toggleHidden), keyEquivalent: "")
     private let napItem = NSMenuItem(title: tr("Усыпить на 1 час"), action: #selector(StatusMenu.toggleNap), keyEquivalent: "")
     private let cornerItem = NSMenuItem(title: tr("Вернуть в угол"), action: #selector(StatusMenu.returnToCorner), keyEquivalent: "")
@@ -41,13 +56,28 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         menu.autoenablesItems = false
         menu.delegate = self
         versionItem.isEnabled = false
-        for entry in [hideItem, napItem, cornerItem, chatItem, helpItem, onboardingItem, .separator(), versionItem, updateItem, .separator(), settingsItem, quitItem] {
+        pomoItem.submenu = pomoMenu
+        pomoMenu.autoenablesItems = false
+        let actions: [(NSMenuItem, Selector?)] = [
+            (phaseItem, nil), (goalItem, nil), (.separator(), nil),
+            (toggleItem, #selector(togglePomo)), (stopItem, #selector(stopPomo)),
+            (journalDivider, nil), (editGoalItem, #selector(editGoal)), (journalItem, #selector(openJournal)),
+            (soundDivider, nil), (soundItem, #selector(toggleSound)), (previewItem, #selector(previewSound)),
+        ]
+        for (entry, action) in actions {
+            entry.target = self
+            entry.action = action
+            entry.isEnabled = action != nil
+            pomoMenu.addItem(entry)
+        }
+        for entry in [hideItem, napItem, cornerItem, chatItem, helpItem, onboardingItem, pomoItem, actionDivider, versionItem, updateItem, versionDivider, settingsItem, quitItem] {
             entry.target = self
             menu.addItem(entry)
         }
         item.menu = menu
         item.button?.toolTip = "SinMinions"
         refresh()
+        controller.pomodoro.onDisplayChange = { [weak self] in self?.refreshPomodoro() }
         observeUpdater()
         observeCharacter()
     }
@@ -59,6 +89,16 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     /// Заголовки пунктов и значок по текущему состоянию.
     func refresh() {
         // Подписи на текущем языке (язык меняется в настройках на ходу).
+        let groups: [(NSMenuItem, MenuOption)] = [
+            (hideItem, .visibility), (napItem, .nap), (cornerItem, .corner), (chatItem, .chat),
+            (helpItem, .help), (onboardingItem, .introduction), (pomoItem, .pomodoro),
+        ]
+        for (entry, option) in groups { entry.isHidden = !prefs.shows(option) }
+        actionDivider.isHidden = groups.allSatisfy { $0.0.isHidden }
+        versionItem.isHidden = !prefs.shows(.updates)
+        updateItem.isHidden = versionItem.isHidden
+        versionDivider.isHidden = versionItem.isHidden
+        refreshPomodoro()
         cornerItem.title = tr("Вернуть в угол")
         settingsItem.title = tr("Настройки…")
         quitItem.title = tr("Завершить SinMinions")
@@ -102,6 +142,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private func observeCharacter() {
         withObservationTracking {
             _ = prefs.character
+            _ = prefs.hiddenMenuOptions
+            _ = controller.pomodoro.sound
         } onChange: { [weak self] in
             Task { @MainActor in
                 self?.refresh()
@@ -111,6 +153,43 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
 
     // MARK: - Действия
+
+    private var pomo: PomodoroSession { controller.pomodoro }
+
+    private func refreshPomodoro() {
+        let state = pomo.state
+        let timed = state.start != nil && prefs.shows(.countdown)
+        pomoItem.title = timed ? "Pomodoro · " + pomo.clock : "Pomodoro"
+        phaseItem.title = state.phase.title
+        if state.phase == .work {
+            phaseItem.title += " · " + String(state.completedWork % 4 + 1) + "/4"
+        }
+        goalItem.title = state.goal
+        goalItem.isHidden = !prefs.shows(.journal) || state.goal.isEmpty
+        toggleItem.title = pomo.actionTitle
+        stopItem.title = tr("Завершить интервал…")
+        stopItem.isHidden = state.start == nil
+        editGoalItem.title = state.goal.isEmpty ? tr("Добавить цель…") : tr("Изменить цель…")
+        journalItem.title = tr("Открыть журнал…")
+        for item in [journalDivider, editGoalItem, journalItem] { item.isHidden = !prefs.shows(.journal) }
+        soundItem.title = tr("Звук таймера")
+        soundItem.state = pomo.sound ? .on : .off
+        previewItem.title = tr("Прослушать сигнал")
+        for item in [soundDivider, soundItem, previewItem] { item.isHidden = !prefs.shows(.sounds) }
+    }
+
+    @objc private func togglePomo() { pomo.toggle() }
+    @objc private func stopPomo() {
+        let alert = NSAlert()
+        alert.messageText = tr("Завершить текущий интервал?")
+        alert.addButton(withTitle: tr("Продолжить"))
+        alert.addButton(withTitle: tr("Завершить"))
+        if alert.runModal() == .alertSecondButtonReturn { pomo.finishEarly() }
+    }
+    @objc private func editGoal() { pomo.showJournal(focusGoal: true) }
+    @objc private func openJournal() { pomo.showJournal() }
+    @objc private func toggleSound() { pomo.sound.toggle() }
+    @objc private func previewSound() { pomo.play(finished: pomo.state.phase) }
 
     @objc private func toggleHidden() {
         controller.setHidden(!controller.hiddenByUser)

@@ -830,5 +830,42 @@ S.P.E.C.I.A.L. у Мота и стража, ПИАР у V	S.P.E.C.I.A.L. for Mot
 МЕЛКИЙ	SMALL	KLEIN	PEQUEÑO
 ОБЫЧНЫЙ	NORMAL	NORMAL	NORMAL
 КРУПНЫЙ	LARGE	GROSS	GRANDE
+Работа	Work	Arbeit	Trabajo
+Короткий перерыв	Short break	Kurze Pause	Descanso corto
+Длинный перерыв	Long break	Lange Pause	Descanso largo
+Пауза	Pause	Pause	Pausar
+Продолжить	Continue	Fortsetzen	Continuar
+Начать 25 минут	Start 25 minutes	25 Minuten starten	Iniciar 25 minutos
+Начать перерыв	Start break	Pause beginnen	Iniciar descanso
+Журнал Pomodoro	Pomodoro journal	Pomodoro-Journal	Diario Pomodoro
+Завершить	Finish	Beenden	Finalizar
+Журнал	Journal	Journal	Diario
+Звук таймера	Timer sound	Timersignal	Sonido del temporizador
+Прослушать	Preview sound	Probehören	Escuchar
+Цель на этот интервал	Goal for this interval	Ziel für dieses Intervall	Objetivo de este intervalo
+Завершён	Completed	Abgeschlossen	Completado
+Завершён досрочно	Ended early	Vorzeitig beendet	Finalizado antes de tiempo
+Цель достигнута	Goal achieved	Ziel erreicht	Objetivo alcanzado
+Здесь появятся завершённые интервалы.	Finished intervals will appear here.	Beendete Intervalle erscheinen hier.	Aquí aparecerán los intervalos finalizados.
+Скрыть / показать компаньона	Hide / show companion	Begleiter aus-/einblenden	Ocultar / mostrar compañero
+Усыпить / разбудить	Sleep / wake	Schlafen / wecken	Dormir / despertar
+Остаток времени в названии	Time remaining in menu title	Restzeit im Menütitel	Tiempo restante en el título
+Цель и журнал	Goal and journal	Ziel und Journal	Objetivo y diario
+Звук и прослушивание сигнала	Sound and preview	Signal und Hörprobe	Sonido y preescucha
+Версия и обновления	Version and updates	Version und Updates	Versión y actualizaciones
+Показывать в меню	Show in menu	Im Menü anzeigen	Mostrar en el menú
+Восстановить по умолчанию	Restore defaults	Standard wiederherstellen	Restaurar valores predeterminados
+Таймер Pomodoro	Pomodoro timer	Pomodoro-Timer	Temporizador Pomodoro
+/pomo — ТАЙМЕР И ЖУРНАЛ POMODORO	/pomo — POMODORO TIMER AND JOURNAL	/pomo — POMODORO-TIMER UND JOURNAL	/pomo — TEMPORIZADOR Y DIARIO POMODORO
+Цикл завершён. Минут вне терминала: %@.	Cycle complete. Minutes away from terminal: %@.	Zyklus beendet. Minuten außerhalb des Terminals: %@.	Ciclo completado. Minutos fuera del terminal: %@.
+Вахта окончена. Передышка заслужена.	Watch complete. Rest well earned.	Wache beendet. Die Rast ist verdient.	Guardia terminada. Descanso merecido.
+Спринт закрыт. %@ минут без дашборда.	Sprint complete. %@ minutes away from the dashboard.	Sprint beendet. %@ Minuten ohne Dashboard.	Sprint terminado. %@ minutos sin el panel.
+Перерыв окончен. Начнём следующий интервал?	Break over. Start the next interval?	Pause vorbei. Nächstes Intervall starten?	Fin del descanso. ¿Empezamos el siguiente intervalo?
+Завершить интервал…	End interval…	Intervall beenden…	Finalizar intervalo…
+Добавить цель…	Add goal…	Ziel hinzufügen…	Añadir objetivo…
+Изменить цель…	Edit goal…	Ziel bearbeiten…	Editar objetivo…
+Открыть журнал…	Open journal…	Journal öffnen…	Abrir diario…
+Прослушать сигнал	Preview signal	Signal anhören	Escuchar señal
+Завершить текущий интервал?	End current interval?	Aktuelles Intervall beenden?	¿Finalizar el intervalo actual?
 """#
 }

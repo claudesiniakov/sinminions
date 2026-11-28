@@ -1,3 +1,4 @@
+import SwiftUI
 import AppKit
 import IOKit.ps
 import IOKit.pwr_mgt
@@ -7,6 +8,7 @@ import SinMinionsCore
 @MainActor
 final class CompanionController: NSObject {
     let prefs: Prefs
+    let pomodoro: PomodoroSession
     var engine: BehaviorEngine
     private var book = PhraseBook()
     private var bookCharacter = CompanionCharacter.f
@@ -93,6 +95,7 @@ final class CompanionController: NSObject {
 
     init(prefs: Prefs) {
         self.prefs = prefs
+        pomodoro = PomodoroSession(prefs: prefs)
         engine = BehaviorEngine(
             config: prefs.behaviorConfig(lowPower: ProcessInfo.processInfo.isLowPowerModeEnabled),
             now: Date().timeIntervalSinceReferenceDate
@@ -114,6 +117,20 @@ final class CompanionController: NSObject {
         panel.becomesKeyOnlyIfNeeded = true
         panel.isReleasedWhenClosed = false
         panel.ignoresMouseEvents = true
+        console.model.pomodoro = pomodoro
+        pomodoro.onWorkStart = { [weak self] in self?.view.bow() }
+        pomodoro.onFinish = { [weak self] phase in
+            guard let self else { return }
+            if phase == .work {
+                self.view.finishPomodoro()
+                let rest = self.pomodoro.state.phase.seconds / 60
+                switch self.prefs.character {
+                case .f: self.showHint(trf("Цикл завершён. Минут вне терминала: %@.", String(rest)))
+                case .ab: self.showHint(tr("Вахта окончена. Передышка заслужена."))
+                case .v: self.showHint(trf("Спринт закрыт. %@ минут без дашборда.", String(rest)))
+                }
+            } else { self.showHint(tr("Перерыв окончен. Начнём следующий интервал?")) }
+        }
         panel.contentView = view
         wire(view)
         applyCollectionBehavior()
@@ -624,6 +641,10 @@ final class CompanionController: NSObject {
     /// Команды со «/» из терминала и чата. Возвращает строку-подтверждение для журнала.
     private func perform(_ command: SlashCommand) -> String? {
         switch command {
+        case .pomo:
+            console.model.setShellMode(false)
+            pomodoro.cardVisible = true
+            return nil
         case .nap:
             nap(seconds: 3600)
             return tr("ПРИЗРАК УСНУЛ НА 1 ЧАС")
@@ -676,6 +697,10 @@ final class CompanionController: NSObject {
     // MARK: - Окно
 
     private func wire(_ view: CompanionView) {
+        let badge = TimerBadgeHost(rootView: PomodoroBadge(session: pomodoro))
+        badge.frame = CGRect(x: 0, y: view.bounds.maxY - 24, width: view.bounds.width, height: 24)
+        badge.autoresizingMask = [.width, .minYMargin]
+        view.addSubview(badge)
         view.onClick = { [weak self] in
             guard let self else { return }
             self.apply(self.engine.handle(.click, now: self.now))

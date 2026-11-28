@@ -2,7 +2,7 @@ import Foundation
 
 /// Команды терминала, которые вводятся со «/».
 public enum SlashCommand: Equatable, Sendable, CaseIterable {
-    case help, nap, coffee, sing, analytics, shell, hide, corner, unlock, lock, resetLayout, settings, clear, next, previous
+    case pomo, help, nap, coffee, sing, analytics, shell, hide, corner, unlock, lock, resetLayout, settings, clear, next, previous
 }
 
 public enum SlashParseResult: Equatable, Sendable {
@@ -15,6 +15,7 @@ public enum SlashParseResult: Equatable, Sendable {
 public enum SlashParser {
     /// Названия команд: латиница и русский вариант, чтобы не переключать раскладку.
     static let names: [SlashCommand: [String]] = [
+        .pomo: ["/pomo", "/помодоро"],
         .help: ["/help", "/?", "/помощь", "/справка"],
         .nap: ["/sleep", "/nap", "/сон", "/спать"],
         .coffee: ["/coffee", "/кофе"],
@@ -46,6 +47,7 @@ public enum SlashParser {
 
     /// Краткие описания для подсказок при вводе.
     static var summaries: [SlashCommand: String] { [
+        .pomo: tr("Таймер Pomodoro"),
         .help: tr("справка по командам"), .nap: tr("усыпить на час"), .coffee: tr("не давать ноутбуку уснуть (вкл/выкл)"), .sing: tr("спеть гимн (стражу ab)"), .analytics: tr("окно аналитики токенов по моделям"), .shell: tr("обычный терминал zsh (вкл/выкл)"), .hide: tr("скрыть призрака"),
         .corner: tr("вернуть в угол"), .unlock: tr("разблокировать окна"), .lock: tr("заблокировать окна"),
         .resetLayout: tr("сбросить раскладку"), .settings: tr("открыть настройки"), .clear: tr("очистить чат"),
@@ -89,6 +91,7 @@ public enum SlashParser {
 
     /// Справка для строки «/help»: по строке на команду и подсказка про русские названия.
     public static var helpLines: [String] { [
+        tr("/pomo — ТАЙМЕР И ЖУРНАЛ POMODORO"),
         tr("/help — ЭТА СПРАВКА"),
         tr("/sleep — УСЫПИТЬ НА 1 ЧАС"),
         tr("/coffee — НЕ ДАВАТЬ НОУТБУКУ УСНУТЬ (ВКЛ/ВЫКЛ), У ПРИЗРАКА ЧАШКА КОФЕ"),
