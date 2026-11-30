@@ -138,24 +138,35 @@ final class PomodoroSession {
     func mark(_ id: UUID) { state.toggleAchievement(id); save() }
 
     func showJournal(focusGoal: Bool = false) {
-        let window = journal ?? NSWindow(contentRect: NSRect(x: 0,y: 0,width: 480,height: 440),
-                                        styleMask: [.titled,.closable,.resizable], backing: .buffered, defer: false)
-        if journal == nil {
-            window.isReleasedWhenClosed = false
-            window.minSize = NSSize(width: 370,height: 300)
-            // Журнал открывается там, где пользователь, и не отстаёт при свайпе пространств.
-            window.collectionBehavior = [.moveToActiveSpace, .ignoresCycle]
-            window.titlebarAppearsTransparent = true
-            window.backgroundColor = NSColor(background)
-            window.center()
-            journal = window
+        let panel = journal ?? Self.makeJournalPanel()
+        if journal == nil { journal = panel }
+        if panel.contentView == nil || !(panel.contentView is NSHostingView<PomodoroJournal>) || focusGoal {
+            panel.contentView = NSHostingView(rootView: PomodoroJournal(session: self, focusGoal: focusGoal))
         }
-        if window.contentView == nil || !(window.contentView is NSHostingView<PomodoroJournal>) || focusGoal {
-            window.contentView = NSHostingView(rootView: PomodoroJournal(session: self, focusGoal: focusGoal))
-        }
-        window.title = tr("Журнал Pomodoro")
-        NSApp.activate(ignoringOtherApps: true)
-        window.makeKeyAndOrderFront(nil)
+        panel.title = tr("Журнал Pomodoro")
+        // Как остальные окна приложения: поверх других, на всех пространствах и без захвата фокуса.
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    /// Панель журнала повторяет окно аналитики: тёмная, плавающая, переезжает между пространствами
+    /// и не активирует приложение, чтобы не выдёргивать пользователя из работы.
+    private static func makeJournalPanel() -> NSPanel {
+        let panel = NSPanel(
+            contentRect: CGRect(x: 0, y: 0, width: 480, height: 440),
+            styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
+            backing: .buffered, defer: false
+        )
+        panel.titlebarAppearsTransparent = true
+        panel.titleVisibility = .hidden
+        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.level = .floating
+        panel.isMovableByWindowBackground = true
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.contentMinSize = CGSize(width: 370, height: 300)
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.center()
+        return panel
     }
 
     func closeJournal() { journal?.close() }

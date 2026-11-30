@@ -170,6 +170,12 @@ final class CompanionController: NSObject {
             self, selector: #selector(spaceChanged),
             name: NSWorkspace.activeSpaceDidChangeNotification, object: nil
         )
+        // Клик по рабочему столу или другому приложению уводит нас в фон: чат закрывается,
+        // если его не прикололи и не включили «не закрывать при потере фокуса».
+        workspace.addObserver(
+            self, selector: #selector(appDeactivated),
+            name: NSWorkspace.didDeactivateApplicationNotification, object: nil
+        )
 
         panel.orderFrontRegardless()
         startTimer()
@@ -1310,6 +1316,17 @@ final class CompanionController: NSObject {
     /// Это уведомление система может прислать не из главного потока (как и смену режима питания).
     @objc private nonisolated func frontmostAppChanged() {
         Task { @MainActor in self.updateFullScreenHide() }
+    }
+
+    /// Приложение перестало быть активным: закрываем чат, как и при потере фокуса окном.
+    @objc private nonisolated func appDeactivated(_ note: Notification) {
+        guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
+              app.bundleIdentifier == Bundle.main.bundleIdentifier else { return }
+        Task { @MainActor in
+            guard self.engine.mode == .console, self.console.isOpen,
+                  !self.prefs.chatStaysOpen, !self.console.model.chatPinned else { return }
+            self.apply(self.engine.handle(.closeConsole, now: self.now))
+        }
     }
 
     /// Свайп на другое пространство. Персонаж виден везде, а окна терминала остаются на прежнем
