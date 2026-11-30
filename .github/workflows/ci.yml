@@ -83,7 +83,13 @@ jobs:
           security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$SIGNING_PASSWORD" -T /usr/bin/codesign
           rm "$RUNNER_TEMP/signing.p12"
           security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          keychains=()
+          while IFS= read -r entry; do
+            if [[ "$entry" =~ \"(.*)\" ]]; then
+              keychains+=("${BASH_REMATCH[1]}")
+            fi
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN" "${keychains[@]}"
           HASH="$(security find-certificate -c "SinMinions Signing" -Z "$KEYCHAIN" | awk '/SHA-1/ {print $NF}')"
           test -n "$HASH"
           echo "SIGN_IDENTITY=$HASH" >> "$GITHUB_ENV"
@@ -101,7 +107,7 @@ jobs:
           # Приложение само проходит сцены и перед каждой ставит метку <сцена>.ready — по ней делается снимок.
           while IFS= read -r scene; do
             case "$scene" in ""|"#"*) continue;; esac
-            for i in $(seq 1 120); do [ -f "build/$scene.ready" ] && break; sleep 0.5; done
+            for ((attempt = 0; attempt < 120; attempt++)); do [ -f "build/$scene.ready" ] && break; sleep 0.5; done
             if [ ! -f "build/$scene.ready" ]; then
               cat smoke.log
               echo "::error::Сцена $scene не подтвердила готовность"

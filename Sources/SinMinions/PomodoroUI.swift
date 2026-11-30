@@ -202,9 +202,17 @@ struct PomodoroBadge: View {
                 if session.prefs.character == .v {
                     let dots = session.state.phase == .longBreak ? 4 : session.state.completedWork % 4
                     Text(String(repeating: "●", count: dots) + String(repeating: "○", count: 4 - dots))
-                } else if session.prefs.character == .f {
-                    ProgressView(value: session.state.remaining(at: session.now), total: Double(session.state.phase.seconds))
-                        .progressViewStyle(.linear).frame(width: 55)
+                } else {
+                    let progress = session.state.remaining(at: session.now) / Double(session.state.phase.seconds)
+                    let bar = session.prefs.character == .ab
+                        ? Color(red: 0.78, green: 0.23, blue: 0.28)
+                        : session.accent
+                    ZStack(alignment: .leading) {
+                        Capsule().fill(bar.opacity(0.25))
+                        Capsule().fill(bar).frame(width: 48 * progress)
+                    }
+                    .frame(width: 48, height: 2)
+                    .accessibilityHidden(true)
                 }
             }.font(.system(size: 9, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 5).padding(.vertical, 2)
