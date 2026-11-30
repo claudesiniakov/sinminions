@@ -613,7 +613,6 @@ final class CompanionController: NSObject {
         let terminalRect = layout.terminal
         let monitorRect = layout.monitor
         let place = (moth: layout.moth, terminal: layout.terminal, monitor: layout.monitor)
-        let mothSize = view.mothFrame.size
         console.areaProvider = { [weak self] in self?.area ?? .zero }
         console.ghostRect = ghost
         console.defaultRects = (place.terminal, place.monitor)

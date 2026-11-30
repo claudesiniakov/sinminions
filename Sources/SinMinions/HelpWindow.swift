@@ -85,6 +85,7 @@ struct HelpView: View {
                         Row(keys: "/help", text: tr("все команды")),
                         Row(keys: "/shell", text: tr("обычный zsh, exit — назад в чат")),
                         Row(keys: "/coffee", text: tr("не давать ноутбуку уснуть")),
+                        Row(keys: "/pomo", text: tr("таймер и журнал Pomodoro")),
                         Row(keys: "/аналитика", text: tr("расход токенов по моделям")),
                     ])
                     section(tr("Монитор"), [

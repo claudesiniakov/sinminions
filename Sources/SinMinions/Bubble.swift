@@ -10,12 +10,12 @@ import SinMinionsCore
 /// и на длинных репликах текст уезжал вниз и обрезался.
 @MainActor
 final class BubbleView: NSView {
-    static let maxWidth: CGFloat = 170
-    static let padH: CGFloat = 12
-    static let padV: CGFloat = 7
-    static let tail: CGFloat = 7
-    static let fontSize: CGFloat = 11
-    static let minFontSize: CGFloat = 9
+    nonisolated static let maxWidth: CGFloat = 170
+    nonisolated static let padH: CGFloat = 12
+    nonisolated static let padV: CGFloat = 7
+    nonisolated static let tail: CGFloat = 7
+    nonisolated static let fontSize: CGFloat = 11
+    nonisolated static let minFontSize: CGFloat = 9
 
     private typealias Palette = CompanionView.Palette
 

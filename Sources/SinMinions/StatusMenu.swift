@@ -77,7 +77,11 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         item.menu = menu
         item.button?.toolTip = "SinMinions"
         refresh()
-        controller.pomodoro.onDisplayChange = { [weak self] in self?.refreshPomodoro() }
+        // Пока меню закрыто, обновлять заголовки незачем: живой счёт показывает бейдж.
+        controller.pomodoro.onDisplayChange = { [weak self] in
+            guard let self, self.menuOpen else { return }
+            self.refreshPomodoro()
+        }
         observeUpdater()
         observeCharacter()
     }
@@ -155,6 +159,17 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     // MARK: - Действия
 
     private var pomo: PomodoroSession { controller.pomodoro }
+
+    private var menuOpen = false
+
+    func menuWillOpen(_ menu: NSMenu) {
+        menuOpen = true
+        refresh()
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        menuOpen = false
+    }
 
     private func refreshPomodoro() {
         let state = pomo.state
@@ -316,4 +331,25 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             path.windingRule = .evenOdd
             return path
     }
+}
+
+enum MenuOption: String, CaseIterable, Identifiable {
+    case visibility, nap, corner, chat, help, introduction, pomodoro, countdown, journal, sounds, updates
+    var id: Self { self }
+    var title: String {
+        switch self {
+        case .visibility: return tr("Скрыть / показать компаньона")
+        case .nap: return tr("Усыпить / разбудить")
+        case .corner: return tr("Вернуть в угол")
+        case .chat: return tr("Чат (⌥⌘C)")
+        case .help: return tr("Что умеет")
+        case .introduction: return tr("Мастер знакомства…")
+        case .pomodoro: return "Pomodoro"
+        case .countdown: return tr("Остаток времени в названии")
+        case .journal: return tr("Цель и журнал")
+        case .sounds: return tr("Звук и прослушивание сигнала")
+        case .updates: return tr("Версия и обновления")
+        }
+    }
+    var insidePomodoro: Bool { self == .countdown || self == .journal || self == .sounds }
 }

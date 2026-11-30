@@ -116,6 +116,8 @@ final class Prefs {
     var bubbleDuration: BubbleDuration { didSet { storeGlobal(bubbleDuration.rawValue, "bubbleDuration") } }
     /// Размер шрифта журнала чата.
     var chatFont: ChatFont { didSet { storeGlobal(chatFont.rawValue, "chatFont") } }
+    /// Звук таймера Pomodoro: по умолчанию выключен.
+    var pomodoroSound: Bool { didSet { storeGlobal(pomodoroSound, "pomodoro.sound") } }
 
     /// Вызывается после любого изменения.
     @ObservationIgnored var onChange: () -> Void = {}
@@ -164,6 +166,7 @@ final class Prefs {
         bubbleDuration = BubbleDuration.clamp(d.object(forKey: "bubbleDuration") as? Int
             ?? BubbleDuration.standard.rawValue)
         chatFont = ChatFont.clamp(d.object(forKey: "chatFont") as? Int ?? ChatFont.standard.rawValue)
+        pomodoroSound = d.bool(forKey: "pomodoro.sound")
         let savedLanguage = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .system
         language = savedLanguage
         L10n.current = savedLanguage.resolved()

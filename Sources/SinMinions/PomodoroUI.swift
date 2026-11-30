@@ -19,7 +19,7 @@ final class PomodoroSession {
     private(set) var now = Date()
     let prefs: Prefs
     var cardVisible = false
-    var sound: Bool { didSet { defaults?.set(sound, forKey: "pomodoro.sound") } }
+    var sound: Bool { didSet { prefs.pomodoroSound = sound } }
     @ObservationIgnored var onFinish: (Pomodoro.Phase) -> Void = { _ in }
     @ObservationIgnored var onWorkStart: () -> Void = {}
     @ObservationIgnored var onDisplayChange: () -> Void = {}
@@ -27,6 +27,8 @@ final class PomodoroSession {
     @ObservationIgnored private var player: NSSound?
     @ObservationIgnored private var journal: NSWindow?
     @ObservationIgnored private var sleeping = false
+    /// Когда Mac ушёл в сон: это время не должно идти в интервал.
+    @ObservationIgnored private var sleptAt: Date?
     static let stateKey = "pomodoro.state.v1"
     private let defaults: UserDefaults?
 
@@ -38,18 +40,45 @@ final class PomodoroSession {
         self.defaults = defaults
         state = defaults?.data(forKey: Self.stateKey)
             .flatMap { try? JSONDecoder().decode(Pomodoro.self, from: $0) } ?? Pomodoro()
-        sound = defaults?.bool(forKey: "pomodoro.sound") ?? false
+        sound = prefs.pomodoroSound
     }
 
     func activate() {
-        tick(silent: true)
+        // Дедлайн в прошлом при запуске значит, что интервал истёк, пока приложение
+        // не работало. Засчитывать его как отработанный нельзя — бросаем без записи.
+        if let deadline = state.deadline, deadline <= Date() {
+            state.abandon()
+            save()
+        } else {
+            tick(silent: true)
+        }
         schedule()
         let center = NSWorkspace.shared.notificationCenter
         center.addObserver(self, selector: #selector(willSleep), name: NSWorkspace.willSleepNotification, object: nil)
         center.addObserver(self, selector: #selector(woke), name: NSWorkspace.didWakeNotification, object: nil)
     }
-    @objc private func willSleep() { sleeping = true }
-    @objc private func woke() { tick(silent: true); sleeping = false }
+    @objc private func willSleep() {
+        sleeping = true
+        sleptAt = Date()
+    }
+    @objc private func woke() {
+        if let sleptAt {
+            let slept = Date().timeIntervalSince(sleptAt)
+            state.postpone(by: slept)
+            if let deadline = state.deadline, deadline <= Date() {
+                // Сон съел остаток интервала: это не работа, перерыв не начисляем.
+                state.abandon()
+                save()
+                schedule()
+            } else {
+                tick(silent: true)
+            }
+        } else {
+            tick(silent: true)
+        }
+        sleptAt = nil
+        sleeping = false
+    }
 
     var clock: String {
         let seconds = Int(ceil(state.remaining(at: now)))
@@ -114,6 +143,10 @@ final class PomodoroSession {
         if journal == nil {
             window.isReleasedWhenClosed = false
             window.minSize = NSSize(width: 370,height: 300)
+            // Журнал открывается там, где пользователь, и не отстаёт при свайпе пространств.
+            window.collectionBehavior = [.moveToActiveSpace, .ignoresCycle]
+            window.titlebarAppearsTransparent = true
+            window.backgroundColor = NSColor(background)
             window.center()
             journal = window
         }
@@ -126,6 +159,19 @@ final class PomodoroSession {
     }
 
     func closeJournal() { journal?.close() }
+
+    /// Очистить журнал и счётчик циклов; спрашиваем, потому что отменить нельзя.
+    func clearJournal() {
+        let alert = NSAlert()
+        alert.messageText = tr("Очистить журнал Pomodoro?")
+        alert.informativeText = tr("Записи и счётчик интервалов будут удалены. Это нельзя отменить.")
+        alert.addButton(withTitle: tr("Отмена"))
+        alert.addButton(withTitle: tr("Очистить"))
+        if alert.runModal() == .alertSecondButtonReturn {
+            state.clearJournal()
+            save()
+        }
+    }
 
     var accent: Color {
         switch prefs.character {
@@ -204,7 +250,7 @@ struct PomodoroBadge: View {
                 HStack(spacing: 2) {
                     if session.state.deadline == nil { Text("Ⅱ") }
                     if session.state.phase != .work { Text("☕") }
-                    if session.prefs.character == .f { Text("MOTH-OS") }
+                    if session.prefs.character == .f, session.prefs.scale >= 1.5 { Text("MOTH-OS") }
                     Text(session.clock)
                 }
                 if session.prefs.character == .v {
@@ -222,7 +268,9 @@ struct PomodoroBadge: View {
                     .frame(width: 48, height: 2)
                     .accessibilityHidden(true)
                 }
-            }.font(.system(size: 9, weight: .bold, design: .monospaced))
+            }
+            .accessibilityHidden(true)
+            .font(.system(size: 9, weight: .bold, design: .monospaced))
                 .padding(.horizontal, 5).padding(.vertical, 2)
                 .foregroundStyle(session.prefs.character == .v ? session.background : session.accent)
                 .background(session.prefs.character == .v ? session.accent : session.background)
@@ -258,6 +306,12 @@ private struct PomodoroJournal: View {
                     .focused($editing).onSubmit { session.saveGoal(draft) }
                 Button(tr("Сохранить")) { session.saveGoal(draft) }
             }
+            HStack(spacing: 12) {
+                Toggle(tr("Звук таймера"), isOn: Binding(get: { session.sound }, set: { session.sound = $0 }))
+                Button(tr("Очистить журнал")) { session.clearJournal() }
+                    .disabled(session.state.entries.isEmpty)
+                Spacer()
+            }
             Divider()
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 9) {
@@ -291,27 +345,6 @@ private struct PomodoroJournal: View {
             .onAppear { draft = session.state.goal; editing = focusGoal }
             .onChange(of: session.state.goal) { _, value in draft = value }
     }
-}
-
-enum MenuOption: String, CaseIterable, Identifiable {
-    case visibility, nap, corner, chat, help, introduction, pomodoro, countdown, journal, sounds, updates
-    var id: Self { self }
-    var title: String {
-        switch self {
-        case .visibility: return tr("Скрыть / показать компаньона")
-        case .nap: return tr("Усыпить / разбудить")
-        case .corner: return tr("Вернуть в угол")
-        case .chat: return tr("Чат (⌥⌘C)")
-        case .help: return tr("Что умеет")
-        case .introduction: return tr("Мастер знакомства…")
-        case .pomodoro: return "Pomodoro"
-        case .countdown: return tr("Остаток времени в названии")
-        case .journal: return tr("Цель и журнал")
-        case .sounds: return tr("Звук и прослушивание сигнала")
-        case .updates: return tr("Версия и обновления")
-        }
-    }
-    var insidePomodoro: Bool { self == .countdown || self == .journal || self == .sounds }
 }
 
 final class TimerBadgeHost: NSHostingView<PomodoroBadge> {

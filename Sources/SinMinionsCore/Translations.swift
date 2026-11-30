@@ -869,5 +869,10 @@ S.P.E.C.I.A.L. у Мота и стража, ПИАР у V	S.P.E.C.I.A.L. for Mot
 Завершить текущий интервал?	End current interval?	Aktuelles Intervall beenden?	¿Finalizar el intervalo actual?
 Время начала	Start time	Startzeit	Hora de inicio
 Длительность без пауз	Duration excluding pauses	Dauer ohne Pausen	Duración sin pausas
+Очистить журнал Pomodoro?	Clear the Pomodoro journal?	Pomodoro-Journal leeren?	¿Vaciar el diario Pomodoro?
+Записи и счётчик интервалов будут удалены. Это нельзя отменить.	Entries and the interval counter will be deleted. This cannot be undone.	Einträge und der Intervallzähler werden gelöscht. Das lässt sich nicht rückgängig machen.	Se borrarán las entradas y el contador de intervalos. No se puede deshacer.
+Очистить журнал	Clear journal	Journal leeren	Vaciar diario
+Очистить	Clear	Leeren	Vaciar
+таймер и журнал Pomodoro	Pomodoro timer and journal	Pomodoro-Timer und Journal	Temporizador y diario Pomodoro
 """#
 }
