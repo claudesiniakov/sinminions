@@ -169,7 +169,7 @@ final class PomodoroSession {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        // Двигать можно только разблокированным — как окна терминала.
+        // Двигает жест по заголовку, как в терминале; фон окна не перетаскиваем.
         panel.isMovableByWindowBackground = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.delegate = panel
@@ -187,9 +187,7 @@ final class PomodoroSession {
     }
 
     /// Журнал разблокирован: его можно двигать и менять размер, как окна терминала.
-    var journalUnlocked = false {
-        didSet { journal?.isMovableByWindowBackground = journalUnlocked }
-    }
+    var journalUnlocked = false
 
     /// Журнал открыт: по этому признаку контроллер понимает, что клик мимо окон его закроет.
     var journalIsOpen: Bool { journal?.isVisible ?? false }
@@ -385,7 +383,16 @@ private struct PomodoroJournal: View {
     }
 
     private var header: some View {
-        TermShell(title: tr("ЖУРНАЛ POMODORO"), dashed: session.journalUnlocked) {
+        TermShell(
+            title: tr("ЖУРНАЛ POMODORO"),
+            dashed: session.journalUnlocked,
+            onHeaderDrag: { delta in
+                guard session.journalUnlocked, let window else { return }
+                let origin = window.frame.origin
+                window.setFrameOrigin(CGPoint(x: origin.x + delta.width, y: origin.y - delta.height))
+            },
+            onHeaderDragEnd: { session.saveJournalFrame() }
+        ) {
             HStack(spacing: 10) {
                 TermTextButton(
                     title: session.journalUnlocked ? tr("[ЗАМОК ВЫКЛ]") : tr("[ЗАМОК ВКЛ]")

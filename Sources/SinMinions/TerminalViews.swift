@@ -36,8 +36,13 @@ enum Term {
 struct TermShell<Trailing: View, Content: View>: View {
     let title: String
     var dashed = false
+    /// Перетаскивание за заголовок: приходит приращение, а не абсолютное смещение.
+    var onHeaderDrag: ((CGSize) -> Void)?
+    var onHeaderDragEnd: (() -> Void)?
     @ViewBuilder var trailing: Trailing
     @ViewBuilder var content: Content
+
+    @State private var lastTranslation: CGSize = .zero
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -54,6 +59,21 @@ struct TermShell<Trailing: View, Content: View>: View {
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
             .contentShape(Rectangle())
+            .gesture(
+                DragGesture(minimumDistance: 1)
+                    .onChanged { value in
+                        let delta = CGSize(
+                            width: value.translation.width - lastTranslation.width,
+                            height: value.translation.height - lastTranslation.height
+                        )
+                        lastTranslation = value.translation
+                        onHeaderDrag?(delta)
+                    }
+                    .onEnded { _ in
+                        lastTranslation = .zero
+                        onHeaderDragEnd?()
+                    }
+            )
             Rectangle().fill(Term.dark).frame(height: 1)
             content
                 .padding(12)

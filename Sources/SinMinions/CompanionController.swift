@@ -1345,16 +1345,18 @@ final class CompanionController: NSObject {
         // Строка меню: через неё открывают журнал и настройки, чат при этом не теряем.
         if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }),
            point.y >= screen.visibleFrame.maxY { return }
-        closeWhenLeaving()
+        // Клик мимо окон — явное «убери», поэтому настройка «не закрывать при потере фокуса»
+        // здесь не действует: она про переключение приложений, а не про щелчок по столу.
+        closeWhenLeaving(force: true)
     }
 
-    /// Закрыть чат и журнал, если пользователь ушёл из них.
-    private func closeWhenLeaving() {
+    /// Закрыть чат и журнал. `force` — клик мимо окон: закрываем даже при включённой
+    /// настройке «не закрывать при потере фокуса». Прикол отменяет закрытие всегда.
+    private func closeWhenLeaving(force: Bool = false) {
         pomodoro.closeJournal()
-        if engine.mode == .console, console.isOpen,
-           !prefs.chatStaysOpen, !console.model.chatPinned {
-            apply(engine.handle(.closeConsole, now: now))
-        }
+        guard engine.mode == .console, console.isOpen, !console.model.chatPinned else { return }
+        guard force || !prefs.chatStaysOpen else { return }
+        apply(engine.handle(.closeConsole, now: now))
     }
 
     /// Клик по другому приложению или по рабочему столу: чат и журнал закрываются,
@@ -1369,11 +1371,7 @@ final class CompanionController: NSObject {
     @objc private nonisolated func appDeactivated(_ note: Notification) {
         guard let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication,
               app.bundleIdentifier == Bundle.main.bundleIdentifier else { return }
-        Task { @MainActor in
-            guard self.engine.mode == .console, self.console.isOpen,
-                  !self.prefs.chatStaysOpen, !self.console.model.chatPinned else { return }
-            self.apply(self.engine.handle(.closeConsole, now: self.now))
-        }
+        Task { @MainActor in self.closeWhenLeaving() }
     }
 
     /// Свайп на другое пространство. Персонаж виден везде, а окна терминала остаются на прежнем
