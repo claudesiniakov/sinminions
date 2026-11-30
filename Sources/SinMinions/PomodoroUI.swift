@@ -138,38 +138,40 @@ final class PomodoroSession {
     func mark(_ id: UUID) { state.toggleAchievement(id); save() }
 
     func showJournal(focusGoal: Bool = false) {
-        let panel = journal ?? Self.makeJournalPanel()
+        let panel = journal ?? makeJournalPanel()
         if journal == nil { journal = panel }
         if panel.contentView == nil || !(panel.contentView is NSHostingView<PomodoroJournal>) || focusGoal {
             panel.contentView = NSHostingView(rootView: PomodoroJournal(session: self, focusGoal: focusGoal))
         }
-        panel.title = tr("Журнал Pomodoro")
-        // Как остальные окна приложения: поверх других, на всех пространствах и без захвата фокуса.
         panel.makeKeyAndOrderFront(nil)
     }
 
-    /// Панель журнала повторяет окно аналитики: тёмная, плавающая, переезжает между пространствами
-    /// и не активирует приложение, чтобы не выдёргивать пользователя из работы.
-    private static func makeJournalPanel() -> NSPanel {
-        let panel = NSPanel(
-            contentRect: CGRect(x: 0, y: 0, width: 480, height: 440),
-            styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel],
+    /// Панель журнала в одном стиле с терминалом и монитором: без системной рамки,
+    /// тёмная, плавающая, на всех пространствах. Клик мимо окна её закрывает.
+    private func makeJournalPanel() -> NSPanel {
+        let panel = PomodoroJournalPanel(
+            contentRect: CGRect(x: 0, y: 0, width: 470, height: 430),
+            styleMask: [.borderless, .nonactivatingPanel],
             backing: .buffered, defer: false
         )
-        panel.titlebarAppearsTransparent = true
-        panel.titleVisibility = .hidden
-        panel.appearance = NSAppearance(named: .darkAqua)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = true
         panel.level = .floating
-        panel.isMovableByWindowBackground = true
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.contentMinSize = CGSize(width: 370, height: 300)
+        panel.isMovableByWindowBackground = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.onDismiss = { [weak self] in self?.closeJournal() }
         panel.center()
         return panel
     }
 
-    func closeJournal() { journal?.close() }
+    func closeJournal() {
+        // Закрытие приходит и от крестика, и от потери фокуса: второй раз ничего не делаем.
+        guard let journal, journal.isVisible else { return }
+        journal.close()
+    }
 
     /// Очистить журнал и счётчик циклов; спрашиваем, потому что отменить нельзя.
     func clearJournal() {
@@ -300,13 +302,53 @@ struct PomodoroBadge: View {
     }
 }
 
+/// Панель журнала без рамки: закрывается по Esc, крестику и клику мимо окна.
+final class PomodoroJournalPanel: NSPanel, NSWindowDelegate {
+    var onDismiss: () -> Void = {}
+
+    override var canBecomeKey: Bool { true }
+
+    func windowDidResignKey(_ notification: Notification) {
+        onDismiss()
+    }
+
+    override func cancelOperation(_ sender: Any?) {
+        onDismiss()
+    }
+}
+
 private struct PomodoroJournal: View {
     let session: PomodoroSession
     var focusGoal: Bool
     @State private var draft = ""
     @FocusState private var editing: Bool
+
+    /// Заголовок в стиле терминала: без системных кнопок, закрытие — «×».
+    private var header: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 8) {
+                Text(tr("ЖУРНАЛ POMODORO"))
+                    .font(.system(size: 11, design: .monospaced))
+                    .tracking(1)
+                Spacer()
+                Text("×")
+                    .font(.system(size: 13, weight: .bold, design: .monospaced))
+                    .contentShape(Rectangle())
+                    .onTapGesture { session.closeJournal() }
+                    .help(tr("Закрыть"))
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityLabel(Text(tr("Закрыть")))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+            Rectangle().fill(session.accent.opacity(0.4)).frame(height: 1)
+        }
+    }
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            VStack(alignment: .leading, spacing: 12) {
             Text(session.state.phase.title + " · " + session.clock).font(.title3.monospacedDigit())
             HStack {
                 Button(session.actionTitle) { session.toggle() }
@@ -350,9 +392,15 @@ private struct PomodoroJournal: View {
                     if days.isEmpty { Text(tr("Здесь появятся завершённые интервалы.")) }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
-        }.padding().background(session.background).foregroundStyle(session.accent).tint(session.accent)
-            .overlay { Rectangle().strokeBorder(session.accent, lineWidth: 1).allowsHitTesting(false) }
+            }
+            .padding(14)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .background(session.background).foregroundStyle(session.accent).tint(session.accent)
+        .overlay { Rectangle().strokeBorder(session.accent.opacity(0.6), lineWidth: 1).allowsHitTesting(false) }
+        .clipShape(Rectangle())
             .preferredColorScheme(.dark)
+            .onKeyPress(.escape) { session.closeJournal(); return .handled }
             .onAppear { draft = session.state.goal; editing = focusGoal }
             .onChange(of: session.state.goal) { _, value in draft = value }
     }

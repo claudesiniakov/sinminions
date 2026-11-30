@@ -1315,7 +1315,22 @@ final class CompanionController: NSObject {
 
     /// Это уведомление система может прислать не из главного потока (как и смену режима питания).
     @objc private nonisolated func frontmostAppChanged() {
-        Task { @MainActor in self.updateFullScreenHide() }
+        Task { @MainActor in
+            self.closeWhenAnotherAppIsFrontmost()
+            self.updateFullScreenHide()
+        }
+    }
+
+    /// Клик по другому приложению или по рабочему столу: чат и журнал закрываются,
+    /// если чат не приколот и не включено «не закрывать при потере фокуса».
+    private func closeWhenAnotherAppIsFrontmost() {
+        guard let front = NSWorkspace.shared.frontmostApplication,
+              front.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+        pomodoro.closeJournal()
+        if engine.mode == .console, console.isOpen,
+           !prefs.chatStaysOpen, !console.model.chatPinned {
+            apply(engine.handle(.closeConsole, now: now))
+        }
     }
 
     /// Приложение перестало быть активным: закрываем чат, как и при потере фокуса окном.
