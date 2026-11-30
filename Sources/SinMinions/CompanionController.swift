@@ -31,6 +31,8 @@ final class CompanionController: NSObject {
     private var teleportToken = 0
     /// Номер подсказки: новая подсказка или реплика отменяет таймер скрытия прежней.
     private var hintToken = 0
+    private var outsideClickMonitor: Any?
+    private var globalOutsideClickMonitor: Any?
     /// Демо-режим для снимка в CI: порталы остаются открытыми подольше.
     private let demo = ProcessInfo.processInfo.environment["SINMINIONS_DEMO"] != nil
     /// Где призрак был до открытия терминала; nil — терминал закрыт.
@@ -178,6 +180,7 @@ final class CompanionController: NSObject {
         )
 
         panel.orderFrontRegardless()
+        installClickOutside()
         startTimer()
         updateFullScreenHide()
         installMouseMonitors()
@@ -1321,16 +1324,45 @@ final class CompanionController: NSObject {
         }
     }
 
-    /// Клик по другому приложению или по рабочему столу: чат и журнал закрываются,
-    /// если чат не приколот и не включено «не закрывать при потере фокуса».
-    private func closeWhenAnotherAppIsFrontmost() {
-        guard let front = NSWorkspace.shared.frontmostApplication,
-              front.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+    /// Клик мимо окон ловим напрямую: рабочий стол может быть активен заранее, и тогда
+    /// ни потеря фокуса, ни смена активного приложения не срабатывают.
+    private func installClickOutside() {
+        // Внутри своего приложения — локальный монитор, в чужих — глобальный.
+        outsideClickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] event in
+            MainActor.assumeIsolated { self?.handleOutsideClick() }
+            return event
+        }
+        globalOutsideClickMonitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in
+            Task { @MainActor in self?.handleOutsideClick() }
+        }
+    }
+
+    private func handleOutsideClick() {
+        guard engine.mode == .console || console.isOpen || pomodoro.journalIsOpen else { return }
+        // Клик по своему окну (включая настройки и справку) закрытием не считается.
+        let point = NSEvent.mouseLocation
+        if NSApp.windows.contains(where: { $0.isVisible && $0.frame.contains(point) }) { return }
+        // Строка меню: через неё открывают журнал и настройки, чат при этом не теряем.
+        if let screen = NSScreen.screens.first(where: { $0.frame.contains(point) }),
+           point.y >= screen.visibleFrame.maxY { return }
+        closeWhenLeaving()
+    }
+
+    /// Закрыть чат и журнал, если пользователь ушёл из них.
+    private func closeWhenLeaving() {
         pomodoro.closeJournal()
         if engine.mode == .console, console.isOpen,
            !prefs.chatStaysOpen, !console.model.chatPinned {
             apply(engine.handle(.closeConsole, now: now))
         }
+    }
+
+    /// Клик по другому приложению или по рабочему столу: чат и журнал закрываются,
+    /// если чат не приколот и не включено «не закрывать при потере фокуса».
+    private func closeWhenAnotherAppIsFrontmost() {
+        guard let front = NSWorkspace.shared.frontmostApplication,
+              front.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+        closeWhenLeaving()
     }
 
     /// Приложение перестало быть активным: закрываем чат, как и при потере фокуса окном.

@@ -162,11 +162,35 @@ final class PomodoroSession {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
-        panel.isMovableByWindowBackground = true
+        // Двигать можно только разблокированным — как окна терминала.
+        panel.isMovableByWindowBackground = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.onDismiss = { [weak self] in self?.closeJournal() }
-        panel.center()
+        panel.onGeometryChange = { [weak self] in self?.saveJournalFrame() }
+        // Место и размер запоминаем между запусками, но только если окно цело на экране.
+        if let saved = UserDefaults.standard.string(forKey: Self.journalFrameKey).map(NSRectFromString),
+           saved.width >= 370, saved.height >= 300,
+           NSScreen.screens.contains(where: { $0.visibleFrame.intersects(saved) }) {
+            panel.setFrame(saved, display: false)
+        } else {
+            panel.center()
+        }
         return panel
+    }
+
+    /// Журнал разблокирован: его можно двигать и менять размер, как окна терминала.
+    var journalUnlocked = false {
+        didSet { journal?.isMovableByWindowBackground = journalUnlocked }
+    }
+
+    /// Журнал открыт: по этому признаку контроллер понимает, что клик мимо окон его закроет.
+    var journalIsOpen: Bool { journal?.isVisible ?? false }
+
+    private static let journalFrameKey = "pomodoro.journalFrame"
+
+    func saveJournalFrame() {
+        guard let journal else { return }
+        UserDefaults.standard.set(NSStringFromRect(journal.frame), forKey: Self.journalFrameKey)
     }
 
     func closeJournal() {
@@ -320,12 +344,16 @@ struct PomodoroBadge: View {
 /// Панель журнала без рамки: закрывается по Esc, крестику и клику мимо окна.
 final class PomodoroJournalPanel: NSPanel, NSWindowDelegate {
     var onDismiss: () -> Void = {}
+    var onGeometryChange: () -> Void = {}
 
     override var canBecomeKey: Bool { true }
 
     func windowDidResignKey(_ notification: Notification) {
         onDismiss()
     }
+
+    func windowDidMove(_ notification: Notification) { onGeometryChange() }
+    func windowDidResize(_ notification: Notification) { onGeometryChange() }
 
     override func cancelOperation(_ sender: Any?) {
         onDismiss()
@@ -336,6 +364,8 @@ private struct PomodoroJournal: View {
     let session: PomodoroSession
     var focusGoal: Bool
     @State private var draft = ""
+    @State private var window: NSWindow?
+    @State private var startFrame: CGRect?
     @FocusState private var editing: Bool
 
     private var accent: Color { Term.green }
@@ -360,9 +390,19 @@ private struct PomodoroJournal: View {
     }
 
     private var header: some View {
-        TermShell(title: tr("ЖУРНАЛ POMODORO")) {
-            TermTextButton(title: "×") { session.closeJournal() }
-                .help(tr("Закрыть"))
+        TermShell(title: tr("ЖУРНАЛ POMODORO"), dashed: session.journalUnlocked) {
+            HStack(spacing: 10) {
+                TermTextButton(
+                    title: session.journalUnlocked ? tr("[ЗАМОК ВЫКЛ]") : tr("[ЗАМОК ВКЛ]")
+                ) {
+                    session.journalUnlocked.toggle()
+                }
+                .help(session.journalUnlocked
+                      ? tr("Заблокировать окно: нельзя двигать и менять размер")
+                      : tr("Разблокировать: окно можно двигать и менять размер"))
+                TermTextButton(title: "×") { session.closeJournal() }
+                    .help(tr("Закрыть"))
+            }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
@@ -443,8 +483,46 @@ private struct PomodoroJournal: View {
         }
     }
 
+    /// Ручка изменения размера — как у разблокированного окна терминала.
+    private var resizeHandle: some View {
+        Text("◢")
+            .font(.system(size: 14, design: .monospaced))
+            .foregroundStyle(accent)
+            .padding(4)
+            .contentShape(Rectangle())
+            .gesture(resizeGesture)
+            .help(tr("Потяните, чтобы изменить размер"))
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(Text(tr("Изменить размер журнала")))
+    }
+
+    private var resizeGesture: some Gesture {
+        DragGesture(minimumDistance: 0)
+            .onChanged { value in
+                guard let window else { return }
+                if startFrame == nil { startFrame = window.frame }
+                guard let start = startFrame else { return }
+                let width = max(370, start.width + value.translation.width)
+                let height = max(300, start.height + value.translation.height)
+                var frame = start
+                frame.size = CGSize(width: width, height: height)
+                // Верхний край остаётся на месте: в координатах окна начало снизу.
+                frame.origin.y = start.maxY - height
+                window.setFrame(frame, display: true)
+            }
+            .onEnded { _ in
+                startFrame = nil
+                session.saveJournalFrame()
+            }
+    }
+
     var body: some View {
         header
+            .background(WindowAccessor { window = $0 })
+            .overlay(alignment: .bottomTrailing) {
+                if session.journalUnlocked { resizeHandle }
+            }
             .background(Term.background)
             .onAppear { draft = session.state.goal; editing = focusGoal }
             .onChange(of: session.state.goal) { _, value in draft = value }
@@ -454,4 +532,22 @@ private struct PomodoroJournal: View {
 
 final class TimerBadgeHost: NSHostingView<PomodoroBadge> {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
+}
+
+/// Достаёт окно из SwiftUI, чтобы ручка размера могла менять его рамку.
+private struct WindowAccessor: NSViewRepresentable {
+    let onWindow: (NSWindow?) -> Void
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        view.window.map(onWindow)
+        return view
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {
+        DispatchQueue.main.async { [weak nsView] in
+            guard let window = nsView?.window else { return }
+            onWindow(window)
+        }
+    }
 }

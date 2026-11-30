@@ -885,5 +885,8 @@ S.P.E.C.I.A.L. у Мота и стража, ПИАР у V	S.P.E.C.I.A.L. for Mot
 ЦЕЛЬ НА ЭТОТ ИНТЕРВАЛ	GOAL FOR THIS INTERVAL	ZIEL FÜR DIESES INTERVALL	OBJETIVO DE ESTE INTERVALO
 ПРОСЛУШАТЬ	PREVIEW	ANHÖREN	ESCUCHAR
 ОЧИСТИТЬ ЖУРНАЛ	CLEAR JOURNAL	JOURNAL LEEREN	VACIAR DIARIO
+Заблокировать окно: нельзя двигать и менять размер	Lock the window: it cannot be moved or resized	Fenster sperren: nicht verschieben oder skalieren	Bloquear la ventana: no se puede mover ni cambiar de tamaño
+Разблокировать: окно можно двигать и менять размер	Unlock: the window can be moved and resized	Entsperren: Fenster verschieben und skalieren	Desbloquear: se puede mover y cambiar de tamaño
+Изменить размер журнала	Resize the journal	Journalgröße ändern	Cambiar el tamaño del diario
 """#
 }

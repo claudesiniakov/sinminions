@@ -303,6 +303,9 @@ final class ConsoleController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// Рамки окон чата в координатах экрана: чтобы отличать клик внутри от клика мимо.
+    var windowFrames: [CGRect] { isOpen ? [terminal.frame, monitor.frame] : [] }
+
     /// Окна чата открыты и действительно видны.
     var isShowing: Bool { isOpen && terminal.isVisible && terminal.alphaValue > 0.05 }
 
@@ -380,7 +383,11 @@ final class ConsoleController: NSObject, NSWindowDelegate {
     func windowDidResignKey(_ notification: Notification) {
         // По умолчанию чат закрывается, как только фокус ушёл; в настройках это можно выключить,
         // чтобы держать диалог открытым рядом с работой в другом приложении.
-        if isOpen, !model.chatStaysOpen, !model.chatPinned { onDismiss() }
+        guard isOpen, !model.chatStaysOpen, !model.chatPinned else { return }
+        // Фокус ушёл в другое наше окно (журнал, настройки, справка) — чат не закрываем:
+        // иначе кнопка журнала в заголовке закрывала бы то, из чего её нажали.
+        if let key = NSApp.keyWindow, key !== terminal, key !== monitor { return }
+        onDismiss()
     }
 }
 
