@@ -285,12 +285,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             controller.openConsoleForDemo()
             controller.console.model.chat.input = "/pomo"
             controller.console.model.chat.submit()
+            let savedPomodoro = UserDefaults.standard.data(forKey: PomodoroSession.stateKey)
             controller.pomodoro.saveGoal("Подготовить бриф")
             controller.pomodoro.toggle()
             await wait(1)
             demoMark("pomo_card")
             await wait(2)
             controller.pomodoro.finishEarly()
+            let sampleEntries = controller.pomodoro.state.entries
+            guard sampleEntries.count == 1, sampleEntries.first?.goal == "Подготовить бриф",
+                  UserDefaults.standard.data(forKey: PomodoroSession.stateKey) == savedPomodoro else {
+                fputs("DEMO Pomodoro should show one sample entry and preserve the saved journal\n", stderr)
+                return
+            }
             controller.pomodoro.showJournal()
             await wait(1)
             demoMark("pomo_journal")

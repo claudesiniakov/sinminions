@@ -19,7 +19,7 @@ final class PomodoroSession {
     private(set) var now = Date()
     let prefs: Prefs
     var cardVisible = false
-    var sound: Bool { didSet { UserDefaults.standard.set(sound, forKey: "pomodoro.sound") } }
+    var sound: Bool { didSet { defaults?.set(sound, forKey: "pomodoro.sound") } }
     @ObservationIgnored var onFinish: (Pomodoro.Phase) -> Void = { _ in }
     @ObservationIgnored var onWorkStart: () -> Void = {}
     @ObservationIgnored var onDisplayChange: () -> Void = {}
@@ -27,12 +27,18 @@ final class PomodoroSession {
     @ObservationIgnored private var player: NSSound?
     @ObservationIgnored private var journal: NSWindow?
     @ObservationIgnored private var sleeping = false
-    private let key = "pomodoro.state.v1"
+    static let stateKey = "pomodoro.state.v1"
+    private let defaults: UserDefaults?
 
     init(prefs: Prefs) {
         self.prefs = prefs
-        state = UserDefaults.standard.data(forKey: "pomodoro.state.v1").flatMap { try? JSONDecoder().decode(Pomodoro.self, from: $0) } ?? Pomodoro()
-        sound = UserDefaults.standard.bool(forKey: "pomodoro.sound")
+        // CI показывает пример сессии в журнале, не загружая и не изменяя пользовательскую историю.
+        let demo = ProcessInfo.processInfo.environment["SINMINIONS_DEMO"] != nil
+        let defaults = demo ? nil : UserDefaults.standard
+        self.defaults = defaults
+        state = defaults?.data(forKey: Self.stateKey)
+            .flatMap { try? JSONDecoder().decode(Pomodoro.self, from: $0) } ?? Pomodoro()
+        sound = defaults?.bool(forKey: "pomodoro.sound") ?? false
     }
 
     func activate() {
@@ -55,7 +61,9 @@ final class PomodoroSession {
         return state.phase == .work ? tr("Начать 25 минут") : tr("Начать перерыв") + " · " + clock
     }
     private func save() {
-        if let data = try? JSONEncoder().encode(state) { UserDefaults.standard.set(data, forKey: key) }
+        if let defaults, let data = try? JSONEncoder().encode(state) {
+            defaults.set(data, forKey: Self.stateKey)
+        }
         onDisplayChange()
     }
     private func schedule() {
@@ -259,9 +267,13 @@ private struct PomodoroJournal: View {
                         ForEach(Array((days[day] ?? []).reversed())) { entry in
                             HStack(alignment: .top) {
                                 Text(entry.start, style: .time)
-                                Text(String(format: "%d:%02d", entry.seconds / 60, entry.seconds % 60)).monospacedDigit()
+                                    .accessibilityLabel(tr("Время начала"))
+                                Text(String(format: "%d:%02d", entry.seconds / 60, entry.seconds % 60))
+                                    .monospacedDigit()
+                                    .accessibilityLabel(tr("Длительность без пауз"))
                                 VStack(alignment: .leading) {
-                                    Text(entry.goal.isEmpty ? entry.phase.title : entry.goal)
+                                    Text(entry.phase.title)
+                                    if !entry.goal.isEmpty { Text(entry.goal) }
                                     Text(entry.completed ? tr("Завершён") : tr("Завершён досрочно")).font(.caption)
                                     if entry.completed && !entry.goal.isEmpty {
                                         Toggle(tr("Цель достигнута"), isOn: Binding(get: { entry.achieved }, set: { _ in session.mark(entry.id) }))
