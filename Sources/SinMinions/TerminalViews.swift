@@ -169,7 +169,8 @@ struct TerminalFrame<Content: View>: View {
                 if let session = model.pomodoro {
                     // Журнал Pomodoro открывается прямо из заголовка терминала.
                     Text("◷")
-                        .font(Term.small)
+                        .font(.system(size: 15, weight: .medium, design: .monospaced))
+                        .padding(.horizontal, 2)
                         .foregroundStyle(dimColor)
                         .contentShape(Rectangle())
                         .onTapGesture { session.showJournal() }
@@ -181,7 +182,8 @@ struct TerminalFrame<Content: View>: View {
                 if window == .terminal, model.screen == .chat {
                     // Приколотый чат не закрывается, когда фокус уходит в другое приложение.
                     Text(model.chatPinned ? "◉" : "○")
-                        .font(Term.small)
+                        .font(.system(size: 15, weight: .medium, design: .monospaced))
+                        .padding(.horizontal, 2)
                         .foregroundStyle(model.chatPinned ? fg : dimColor)
                         .contentShape(Rectangle())
                         .onTapGesture { model.chatPinned.toggle() }
