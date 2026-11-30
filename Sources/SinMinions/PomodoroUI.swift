@@ -138,6 +138,8 @@ final class PomodoroSession {
     func mark(_ id: UUID) { state.toggleAchievement(id); save() }
 
     func showJournal(focusGoal: Bool = false) {
+        // Журнал рисуется тем же терминальным каркасом, что окна, — берём палитру персонажа.
+        Term.theme = prefs.character
         let panel = journal ?? makeJournalPanel()
         if journal == nil { journal = panel }
         if panel.contentView == nil || !(panel.contentView is NSHostingView<PomodoroJournal>) || focusGoal {
@@ -237,23 +239,36 @@ final class PomodoroSession {
 
 struct PomodoroControls: View {
     @Bindable var session: PomodoroSession
+
     var body: some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(session.state.phase.title + " · " + session.clock).monospacedDigit()
-            HStack {
-                Button(session.actionTitle) { session.toggle() }
+            HStack(spacing: 6) {
+                Text("//")
+                    .foregroundStyle(Term.dim)
+                Text(session.state.phase.title + " · " + session.clock)
+                    .foregroundStyle(Term.green)
+                    .monospacedDigit()
+                Spacer(minLength: 0)
                 if session.state.start != nil {
-                    Button(tr("Завершить")) { session.finishEarly() }
+                    TermTextButton(title: tr("ЗАВЕРШИТЬ")) { session.finishEarly() }
                 }
-                Button(tr("Журнал")) { session.showJournal() }
             }
-            HStack {
-                Toggle(tr("Звук таймера"), isOn: $session.sound)
-                Button(tr("Прослушать")) { session.play(finished: session.state.phase) }
+            .font(Term.small)
+            HStack(spacing: 10) {
+                TermTextButton(title: session.actionTitle.uppercased()) { session.toggle() }
+                TermTextButton(title: tr("ЖУРНАЛ")) { session.showJournal() }
+                Spacer(minLength: 0)
+                TermTextButton(title: session.sound ? tr("[ЗВУК ВКЛ]") : tr("[ЗВУК ВЫКЛ]")) {
+                    session.sound.toggle()
+                }
+                TermTextButton(title: tr("ПРОСЛУШАТЬ")) { session.play(finished: session.state.phase) }
             }
-        }.controlSize(.small)
+            .font(Term.small)
+        }
+        .padding(.vertical, 2)
     }
 }
+
 
 struct PomodoroBadge: View {
     let session: PomodoroSession
@@ -323,86 +338,117 @@ private struct PomodoroJournal: View {
     @State private var draft = ""
     @FocusState private var editing: Bool
 
-    /// Заголовок в стиле терминала: без системных кнопок, закрытие — «×».
-    private var header: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 8) {
-                Text(tr("ЖУРНАЛ POMODORO"))
-                    .font(.system(size: 11, design: .monospaced))
-                    .tracking(1)
-                Spacer()
-                Text("×")
-                    .font(.system(size: 13, weight: .bold, design: .monospaced))
-                    .contentShape(Rectangle())
-                    .onTapGesture { session.closeJournal() }
-                    .help(tr("Закрыть"))
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityLabel(Text(tr("Закрыть")))
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .contentShape(Rectangle())
-            Rectangle().fill(session.accent.opacity(0.4)).frame(height: 1)
+    private var accent: Color { Term.green }
+    private var dim: Color { Term.dim }
+
+    private func dayTitle(_ day: Date) -> String {
+        let identifier: String
+        switch L10n.current {
+        case .en: identifier = "en_US"
+        case .de: identifier = "de_DE"
+        case .es: identifier = "es_ES"
+        default: identifier = "ru_RU"
         }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: identifier)
+        formatter.dateFormat = "d MMMM"
+        return "// " + formatter.string(from: day).uppercased()
     }
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            header
-            VStack(alignment: .leading, spacing: 12) {
-            Text(session.state.phase.title + " · " + session.clock).font(.title3.monospacedDigit())
-            HStack {
-                Button(session.actionTitle) { session.toggle() }
-                if session.state.start != nil { Button(tr("Завершить")) { session.finishEarly() } }
-            }
-            HStack {
-                TextField(tr("Цель на этот интервал"), text: $draft)
-                    .focused($editing).onSubmit { session.saveGoal(draft) }
-                Button(tr("Сохранить")) { session.saveGoal(draft) }
-            }
-            HStack(spacing: 12) {
-                Toggle(tr("Звук таймера"), isOn: Binding(get: { session.sound }, set: { session.sound = $0 }))
-                Button(tr("Очистить журнал")) { session.clearJournal() }
-                    .disabled(session.state.entries.isEmpty)
-                Spacer()
-            }
-            Divider()
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 9) {
-                    let days = Dictionary(grouping: session.state.entries) { Calendar.current.startOfDay(for: $0.start) }
-                    ForEach(days.keys.sorted(by: >), id: \.self) { day in
-                        Text(day, style: .date).font(.headline)
-                        ForEach(Array((days[day] ?? []).reversed())) { entry in
-                            HStack(alignment: .top) {
-                                Text(entry.start, style: .time)
-                                    .accessibilityLabel(tr("Время начала"))
-                                Text(String(format: "%d:%02d", entry.seconds / 60, entry.seconds % 60))
-                                    .monospacedDigit()
-                                    .accessibilityLabel(tr("Длительность без пауз"))
-                                VStack(alignment: .leading) {
-                                    Text(entry.phase.title)
-                                    if !entry.goal.isEmpty { Text(entry.goal) }
-                                    Text(entry.completed ? tr("Завершён") : tr("Завершён досрочно")).font(.caption)
+
+    private func duration(_ seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private var header: some View {
+        TermShell(title: tr("ЖУРНАЛ POMODORO")) {
+            TermTextButton(title: "×") { session.closeJournal() }
+                .help(tr("Закрыть"))
+        } content: {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(session.state.phase.title + " · " + session.clock)
+                        .font(Term.font)
+                        .foregroundStyle(accent)
+                        .monospacedDigit()
+                    Spacer(minLength: 0)
+                    if session.state.start != nil {
+                        TermTextButton(title: tr("ЗАВЕРШИТЬ")) { session.finishEarly() }
+                    }
+                    TermTextButton(title: session.actionTitle.uppercased()) { session.toggle() }
+                }
+                HStack(spacing: 6) {
+                    Text(">").font(Term.small).foregroundStyle(dim)
+                    TextField(tr("ЦЕЛЬ НА ЭТОТ ИНТЕРВАЛ"), text: $draft)
+                        .textFieldStyle(.plain)
+                        .font(Term.small)
+                        .foregroundStyle(accent)
+                        .focused($editing)
+                        .onSubmit { session.saveGoal(draft) }
+                    TermTextButton(title: tr("СОХРАНИТЬ")) { session.saveGoal(draft) }
+                }
+                HStack(spacing: 12) {
+                    TermTextButton(title: session.sound ? tr("[ЗВУК ВКЛ]") : tr("[ЗВУК ВЫКЛ]")) {
+                        session.sound.toggle()
+                    }
+                    TermTextButton(title: tr("ПРОСЛУШАТЬ")) { session.play(finished: session.state.phase) }
+                    TermTextButton(
+                        title: tr("ОЧИСТИТЬ ЖУРНАЛ"),
+                        color: dim,
+                        disabled: session.state.entries.isEmpty
+                    ) { session.clearJournal() }
+                }
+                Rectangle().fill(Term.dark).frame(height: 1)
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 7) {
+                        let days = Dictionary(grouping: session.state.entries) { Calendar.current.startOfDay(for: $0.start) }
+                        ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                            Text(dayTitle(day))
+                                .font(Term.title)
+                                .tracking(1)
+                                .foregroundStyle(dim)
+                                .padding(.top, 4)
+                            ForEach(Array((days[day] ?? []).reversed())) { entry in
+                                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                    Text(entry.start.formatted(date: .omitted, time: .shortened))
+                                        .foregroundStyle(dim)
+                                        .monospacedDigit()
+                                    Text(duration(entry.seconds))
+                                        .foregroundStyle(accent)
+                                        .monospacedDigit()
+                                        .frame(width: 44, alignment: .leading)
+                                    Text(entry.goal.isEmpty ? entry.phase.title : entry.goal)
+                                        .foregroundStyle(accent)
+                                    Spacer(minLength: 4)
+                                    Text(entry.completed ? tr("ЗАВЕРШЁН") : tr("ДОСРОЧНО"))
+                                        .foregroundStyle(dim)
                                     if entry.completed && !entry.goal.isEmpty {
-                                        Toggle(tr("Цель достигнута"), isOn: Binding(get: { entry.achieved }, set: { _ in session.mark(entry.id) }))
+                                        TermTextButton(title: entry.achieved ? "[x]" : "[ ]") {
+                                            session.mark(entry.id)
+                                        }
+                                        .help(tr("Цель достигнута"))
                                     }
                                 }
+                                .font(Term.small)
                             }
                         }
+                        if days.isEmpty {
+                            Text(tr("Здесь появятся завершённые интервалы."))
+                                .font(Term.small)
+                                .foregroundStyle(dim)
+                        }
                     }
-                    if days.isEmpty { Text(tr("Здесь появятся завершённые интервалы.")) }
-                }.frame(maxWidth: .infinity, alignment: .leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            }
-            .padding(14)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .background(session.background).foregroundStyle(session.accent).tint(session.accent)
-        .overlay { Rectangle().strokeBorder(session.accent.opacity(0.6), lineWidth: 1).allowsHitTesting(false) }
-        .clipShape(Rectangle())
-            .preferredColorScheme(.dark)
-            .onKeyPress(.escape) { session.closeJournal(); return .handled }
+    }
+
+    var body: some View {
+        header
+            .background(Term.background)
             .onAppear { draft = session.state.goal; editing = focusGoal }
             .onChange(of: session.state.goal) { _, value in draft = value }
+            .onKeyPress(.escape) { session.closeJournal(); return .handled }
     }
 }
 

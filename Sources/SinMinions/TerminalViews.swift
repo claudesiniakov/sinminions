@@ -31,6 +31,83 @@ enum Term {
     static var title: Font { gothic ? Font.system(size: 11, weight: .bold, design: .serif) : small }
 }
 
+/// Общий каркас окна в стиле терминала: заголовок, линия, строки развёртки, рамка и тень.
+/// Терминал и журнал берут его, чтобы окна не расходились по оформлению.
+struct TermShell<Trailing: View, Content: View>: View {
+    let title: String
+    var dashed = false
+    @ViewBuilder var trailing: Trailing
+    @ViewBuilder var content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                Text(title)
+                    .font(Term.title)
+                    .tracking(1)
+                    .foregroundStyle(Term.dim)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                trailing
+                    .font(Term.small)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 7)
+            .contentShape(Rectangle())
+            Rectangle().fill(Term.dark).frame(height: 1)
+            content
+                .padding(12)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        }
+        .background(Term.background.opacity(0.96))
+        .overlay { TermScanlines() }
+        .overlay {
+            Rectangle().strokeBorder(
+                dashed ? Term.green : Term.dim,
+                style: StrokeStyle(lineWidth: 1, dash: dashed ? [5, 3] : [])
+            )
+            .allowsHitTesting(false)
+        }
+        .shadow(color: Term.green.opacity(0.35), radius: 8)
+        .padding(10)
+    }
+}
+
+/// Строки развёртки старого монитора.
+struct TermScanlines: View {
+    var body: some View {
+        Canvas { context, size in
+            var y: CGFloat = 0
+            while y < size.height {
+                context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.black.opacity(0.22)))
+                y += 3
+            }
+        }
+        .allowsHitTesting(false)
+    }
+}
+
+/// Кнопка-текст в терминальном стиле: без системной рамки, с подчёркиванием при наведении нет —
+/// но с подсказкой и ролью кнопки для VoiceOver.
+struct TermTextButton: View {
+    let title: String
+    var color: Color = Term.green
+    var disabled = false
+    let action: () -> Void
+
+    var body: some View {
+        Text(title)
+            .font(Term.small)
+            .foregroundStyle(disabled ? Term.dim.opacity(0.5) : color)
+            .contentShape(Rectangle())
+            .onTapGesture { if !disabled { action() } }
+            .help(title)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(Text(title))
+    }
+}
+
 /// Рамка окна терминала: тёмный фон, зелёная рамка, строки развёртки, заголовок.
 struct TerminalFrame<Content: View>: View {
     let title: String
@@ -151,16 +228,7 @@ struct TerminalFrame<Content: View>: View {
     }
 
     /// Строки развёртки старого монитора.
-    private var scanlines: some View {
-        Canvas { context, size in
-            var y: CGFloat = 0
-            while y < size.height {
-                context.fill(Path(CGRect(x: 0, y: y, width: size.width, height: 1)), with: .color(.black.opacity(0.22)))
-                y += 3
-            }
-        }
-        .allowsHitTesting(false)
-    }
+    private var scanlines: TermScanlines { TermScanlines() }
 
     /// Ручка изменения размера в правом нижнем углу разблокированного окна.
     private var resizeHandle: some View {
