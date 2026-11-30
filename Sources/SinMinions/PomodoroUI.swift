@@ -165,6 +165,7 @@ final class PomodoroSession {
         // Двигать можно только разблокированным — как окна терминала.
         panel.isMovableByWindowBackground = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.delegate = panel
         panel.onDismiss = { [weak self] in self?.closeJournal() }
         panel.onGeometryChange = { [weak self] in self?.saveJournalFrame() }
         // Место и размер запоминаем между запусками, но только если окно цело на экране.
@@ -296,47 +297,34 @@ struct PomodoroControls: View {
 
 struct PomodoroBadge: View {
     let session: PomodoroSession
+
+    /// Компактный значок над головой: часы и тонкая линия прогресса. У всех персонажей
+    /// одинаковый: плашка тёмная, чтобы текст страницы под персонажем не перекрывался светлым
+    /// прямоугольником, а состояние читалось по линии.
     var body: some View {
-        if session.state.start != nil {
-            VStack(spacing: 1) {
-                HStack(spacing: 2) {
+        if session.state.start != nil, session.prefs.showPomodoroBadge {
+            let progress = session.state.remaining(at: session.now) / Double(session.state.phase.seconds)
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 3) {
                     if session.state.deadline == nil { Text("Ⅱ") }
                     if session.state.phase != .work { Text("☕") }
-                    if session.prefs.character == .f, session.prefs.scale >= 1.5 { Text("MOTH-OS") }
                     Text(session.clock)
                 }
-                if session.prefs.character == .v {
-                    let dots = session.state.phase == .longBreak ? 4 : session.state.completedWork % 4
-                    Text(String(repeating: "●", count: dots) + String(repeating: "○", count: 4 - dots))
-                } else {
-                    let progress = session.state.remaining(at: session.now) / Double(session.state.phase.seconds)
-                    let bar = session.prefs.character == .ab
-                        ? Color(red: 0.78, green: 0.23, blue: 0.28)
-                        : session.accent
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(bar.opacity(0.25))
-                        Capsule().fill(bar).frame(width: 48 * progress)
-                    }
-                    .frame(width: 48, height: 2)
-                    .accessibilityHidden(true)
+                ZStack(alignment: .leading) {
+                    Capsule().fill(session.accent.opacity(0.25))
+                    Capsule().fill(session.accent).frame(width: 46 * progress)
                 }
+                .frame(width: 46, height: 1.5)
+            }
+            .font(.system(size: 9, weight: .bold, design: .monospaced))
+            .foregroundStyle(session.accent)
+            .padding(.horizontal, 5)
+            .padding(.vertical, 3)
+            .background(Color(nsColor: CompanionView.Palette.panel).opacity(0.85))
+            .overlay {
+                Rectangle().strokeBorder(session.accent.opacity(0.5), lineWidth: 1)
             }
             .accessibilityHidden(true)
-            .font(.system(size: 9, weight: .bold, design: .monospaced))
-                .padding(.horizontal, 5).padding(.vertical, 2)
-                .foregroundStyle(session.prefs.character == .v ? session.background : session.accent)
-                .background(session.prefs.character == .v ? session.accent : session.background)
-                .border(session.accent)
-                .overlay(alignment: .topTrailing) {
-                    if session.prefs.character == .v {
-                        Path { path in
-                            path.move(to: .zero)
-                            path.addLine(to: CGPoint(x: 4, y: 4))
-                            path.addLine(to: CGPoint(x: 4, y: 0))
-                            path.closeSubpath()
-                        }.fill(session.background).frame(width: 4, height: 4)
-                    }
-                }
         }
     }
 }
