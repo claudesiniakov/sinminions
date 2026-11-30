@@ -109,6 +109,13 @@ final class PomodoroSession {
         now = Date()
         if let phase = state.expire(at: now) {
             save()
+            // Автовключение: сразу стартуем следующий этап, но не после сна и не после простоя.
+            if prefs.autoContinuePomodoro && !sleeping {
+                let beginWork = state.phase == .work
+                state.startNext(at: Date())
+                save()
+                if beginWork { onWorkStart() }
+            }
             schedule()
             onFinish(phase)
             if sound && !silent && !sleeping { play(finished: phase) }
@@ -415,6 +422,10 @@ private struct PomodoroJournal: View {
                     TermTextButton(title: tr("СОХРАНИТЬ")) { session.saveGoal(draft) }
                 }
                 HStack(spacing: 12) {
+                    TermTextButton(
+                        title: session.prefs.autoContinuePomodoro ? tr("[АВТО ВКЛ]") : tr("[АВТО ВЫКЛ]")
+                    ) { session.prefs.autoContinuePomodoro.toggle() }
+                    .help(tr("Автоматически начинать следующий этап"))
                     TermTextButton(title: session.sound ? tr("[ЗВУК ВКЛ]") : tr("[ЗВУК ВЫКЛ]")) {
                         session.sound.toggle()
                     }

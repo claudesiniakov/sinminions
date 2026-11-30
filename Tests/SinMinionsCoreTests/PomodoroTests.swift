@@ -170,3 +170,37 @@ extension PomodoroTests {
         XCTAssertEqual(timer.phase, .work)
     }
 }
+
+// MARK: - Автовключение этапов
+
+extension PomodoroTests {
+    /// После завершения работы сразу начинается перерыв, после перерыва — работа.
+    func testAutoStartsNextPhase() {
+        var timer = Pomodoro()
+        let start = Date()
+        timer.toggle(at: start)
+        XCTAssertEqual(timer.expire(at: start.addingTimeInterval(1500)), .work)
+        XCTAssertNil(timer.start)
+        timer.startNext(at: start.addingTimeInterval(1500))
+        XCTAssertEqual(timer.phase, .shortBreak)
+        XCTAssertNotNil(timer.deadline)
+        XCTAssertEqual(timer.remaining(at: start.addingTimeInterval(1500)), 300)
+
+        XCTAssertEqual(timer.expire(at: start.addingTimeInterval(1800)), .shortBreak)
+        timer.startNext(at: start.addingTimeInterval(1800))
+        XCTAssertEqual(timer.phase, .work)
+        XCTAssertNotNil(timer.deadline)
+        XCTAssertEqual(timer.remaining(at: start.addingTimeInterval(1800)), 1500)
+    }
+
+    /// startNext ничего не делает, если этап уже идёт: таймер не перезапускается.
+    func testAutoStartIgnoredWhileRunning() {
+        var timer = Pomodoro()
+        let start = Date()
+        timer.toggle(at: start)
+        let deadline = timer.deadline
+        timer.startNext(at: start.addingTimeInterval(10))
+        XCTAssertEqual(timer.deadline, deadline)
+        XCTAssertEqual(timer.remaining(at: start.addingTimeInterval(100)), 1400)
+    }
+}

@@ -23,6 +23,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     private let editGoalItem = NSMenuItem()
     private let journalItem = NSMenuItem()
     private let soundItem = NSMenuItem()
+    private let autoItem = NSMenuItem()
     private let previewItem = NSMenuItem()
     private let actionDivider = NSMenuItem.separator()
     private let versionDivider = NSMenuItem.separator()
@@ -62,7 +63,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
             (phaseItem, nil), (goalItem, nil), (.separator(), nil),
             (toggleItem, #selector(togglePomo)), (stopItem, #selector(stopPomo)),
             (journalDivider, nil), (editGoalItem, #selector(editGoal)), (journalItem, #selector(openJournal)),
-            (soundDivider, nil), (soundItem, #selector(toggleSound)), (previewItem, #selector(previewSound)),
+            (soundDivider, nil), (autoItem, #selector(toggleAuto)),
+            (soundItem, #selector(toggleSound)), (previewItem, #selector(previewSound)),
         ]
         for (entry, action) in actions {
             entry.target = self
@@ -147,6 +149,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         withObservationTracking {
             _ = prefs.character
             _ = prefs.hiddenMenuOptions
+            _ = prefs.autoContinuePomodoro
             _ = controller.pomodoro.sound
         } onChange: { [weak self] in
             Task { @MainActor in
@@ -187,6 +190,8 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         editGoalItem.title = state.goal.isEmpty ? tr("Добавить цель…") : tr("Изменить цель…")
         journalItem.title = tr("Открыть журнал…")
         for item in [journalDivider, editGoalItem, journalItem] { item.isHidden = !prefs.shows(.journal) }
+        autoItem.title = tr("Автоматически начинать следующий этап")
+        autoItem.state = prefs.autoContinuePomodoro ? .on : .off
         soundItem.title = tr("Звук таймера")
         soundItem.state = pomo.sound ? .on : .off
         previewItem.title = tr("Прослушать сигнал")
@@ -203,6 +208,7 @@ final class StatusMenu: NSObject, NSMenuDelegate {
     }
     @objc private func editGoal() { pomo.showJournal(focusGoal: true) }
     @objc private func openJournal() { pomo.showJournal() }
+    @objc private func toggleAuto() { prefs.autoContinuePomodoro.toggle() }
     @objc private func toggleSound() { pomo.sound.toggle() }
     @objc private func previewSound() { pomo.play(finished: pomo.state.phase) }
 

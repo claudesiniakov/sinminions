@@ -120,6 +120,8 @@ final class Prefs {
     var pomodoroSound: Bool { didSet { storeGlobal(pomodoroSound, "pomodoro.sound") } }
     /// Показывать компактный таймер над персонажем.
     var showPomodoroBadge: Bool { didSet { storeGlobal(showPomodoroBadge, "pomodoro.badge") } }
+    /// Сразу начинать следующий этап: работа → перерыв → работа.
+    var autoContinuePomodoro: Bool { didSet { storeGlobal(autoContinuePomodoro, "pomodoro.autoContinue") } }
 
     /// Вызывается после любого изменения.
     @ObservationIgnored var onChange: () -> Void = {}
@@ -170,6 +172,7 @@ final class Prefs {
         chatFont = ChatFont.clamp(d.object(forKey: "chatFont") as? Int ?? ChatFont.standard.rawValue)
         pomodoroSound = d.bool(forKey: "pomodoro.sound")
         showPomodoroBadge = d.object(forKey: "pomodoro.badge") as? Bool ?? true
+        autoContinuePomodoro = d.bool(forKey: "pomodoro.autoContinue")
         let savedLanguage = AppLanguage(rawValue: d.string(forKey: "language") ?? "") ?? .system
         language = savedLanguage
         L10n.current = savedLanguage.resolved()

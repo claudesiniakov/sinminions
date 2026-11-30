@@ -889,5 +889,8 @@ S.P.E.C.I.A.L. у Мота и стража, ПИАР у V	S.P.E.C.I.A.L. for Mot
 Разблокировать: окно можно двигать и менять размер	Unlock: the window can be moved and resized	Entsperren: Fenster verschieben und skalieren	Desbloquear: se puede mover y cambiar de tamaño
 Изменить размер журнала	Resize the journal	Journalgröße ändern	Cambiar el tamaño del diario
 Таймер над персонажем	Timer above the companion	Timer über dem Begleiter	Temporizador sobre el compañero
+[АВТО ВКЛ]	[AUTO ON]	[AUTO AN]	[AUTO SÍ]
+[АВТО ВЫКЛ]	[AUTO OFF]	[AUTO AUS]	[AUTO NO]
+Автоматически начинать следующий этап	Start the next phase automatically	Nächste Phase automatisch starten	Empezar la siguiente fase automáticamente
 """#
 }

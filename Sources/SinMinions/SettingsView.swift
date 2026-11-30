@@ -166,6 +166,7 @@ private struct GeneralSettings: View {
                     ForEach(ChatFont.allCases, id: \.self) { Text($0.title).tag($0) }
                 }
                 Toggle(tr("Таймер над персонажем"), isOn: $prefs.showPomodoroBadge)
+                Toggle(tr("Автоматически начинать следующий этап"), isOn: $prefs.autoContinuePomodoro)
                 Toggle(tr("Не закрывать чат при потере фокуса"), isOn: $prefs.chatStaysOpen)
                     .help(tr("Чат останется открытым, когда вы переключитесь в другое приложение"))
                 Toggle(tr("Помнить режим «кофе» после перезапуска"), isOn: $prefs.coffeeKeep)

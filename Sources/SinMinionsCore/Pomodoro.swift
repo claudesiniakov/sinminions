@@ -66,6 +66,13 @@ public struct Pomodoro: Codable, Equatable, Sendable {
         phase = .work
     }
 
+    /// Начать следующий этап сразу после завершения предыдущего:
+    /// работа → перерыв, перерыв → работа. Вызывается, когда пользователь включил автовключение.
+    public mutating func startNext(at now: Date) {
+        guard start == nil, deadline == nil else { return }
+        toggle(at: now)
+    }
+
     /// Сдвинуть дедлайн вперёд: время сна Mac не должно идти в интервал.
     public mutating func postpone(by seconds: TimeInterval) {
         guard let deadline, seconds > 0 else { return }
