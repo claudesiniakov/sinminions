@@ -145,8 +145,6 @@ final class PomodoroSession {
     func mark(_ id: UUID) { state.toggleAchievement(id); save() }
 
     func showJournal(focusGoal: Bool = false) {
-        // Журнал рисуется тем же терминальным каркасом, что окна, — берём палитру персонажа.
-        Term.theme = prefs.character
         let panel = journal ?? makeJournalPanel()
         if journal == nil { journal = panel }
         if panel.contentView == nil || !(panel.contentView is NSHostingView<PomodoroJournal>) || focusGoal {
@@ -361,8 +359,19 @@ private struct PomodoroJournal: View {
     @State private var startFrame: CGRect?
     @FocusState private var editing: Bool
 
-    private var accent: Color { Term.green }
-    private var dim: Color { Term.dim }
+    /// Кнопка в цветах персонажа: типографский TermTextButton по умолчанию зелёный.
+    private func button(
+        title: String,
+        color: Color? = nil,
+        disabled: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        TermTextButton(title: title, color: color ?? accent, disabled: disabled, action: action)
+    }
+
+    private var palette: TermPalette { TermPalette(theme: session.prefs.character) }
+    private var accent: Color { palette.accent }
+    private var dim: Color { palette.dim }
 
     private func dayTitle(_ day: Date) -> String {
         let identifier: String
@@ -385,6 +394,7 @@ private struct PomodoroJournal: View {
     private var header: some View {
         TermShell(
             title: tr("ЖУРНАЛ POMODORO"),
+            theme: session.prefs.character,
             dashed: session.journalUnlocked,
             onHeaderDrag: { delta in
                 guard session.journalUnlocked, let window else { return }
@@ -394,62 +404,66 @@ private struct PomodoroJournal: View {
             onHeaderDragEnd: { session.saveJournalFrame() }
         ) {
             HStack(spacing: 10) {
-                TermTextButton(
-                    title: session.journalUnlocked ? tr("[ЗАМОК ВЫКЛ]") : tr("[ЗАМОК ВКЛ]")
+                button(
+                    title: session.journalUnlocked ? tr("[ЗАМОК ВЫКЛ]") : tr("[ЗАМОК ВКЛ]"),
+                    color: accent
                 ) {
                     session.journalUnlocked.toggle()
                 }
                 .help(session.journalUnlocked
                       ? tr("Заблокировать окно: нельзя двигать и менять размер")
                       : tr("Разблокировать: окно можно двигать и менять размер"))
-                TermTextButton(title: "×") { session.closeJournal() }
+                button(title: "×", color: accent) { session.closeJournal() }
                     .help(tr("Закрыть"))
             }
         } content: {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 8) {
                     Text(session.state.phase.title + " · " + session.clock)
-                        .font(Term.font)
+                        .font(palette.font)
                         .foregroundStyle(accent)
                         .monospacedDigit()
                     Spacer(minLength: 0)
                     if session.state.start != nil {
-                        TermTextButton(title: tr("ЗАВЕРШИТЬ")) { session.finishEarly() }
+                        button(title: tr("ЗАВЕРШИТЬ")) { session.finishEarly() }
                     }
-                    TermTextButton(title: session.actionTitle.uppercased()) { session.toggle() }
+                    button(title: session.actionTitle.uppercased()) { session.toggle() }
                 }
                 HStack(spacing: 6) {
-                    Text(">").font(Term.small).foregroundStyle(dim)
-                    TextField(tr("ЦЕЛЬ НА ЭТОТ ИНТЕРВАЛ"), text: $draft)
-                        .textFieldStyle(.plain)
-                        .font(Term.small)
-                        .foregroundStyle(accent)
+                    Text(">").font(palette.small).foregroundStyle(dim)
+                    TextField(
+                        "", text: $draft,
+                        prompt: Text(tr("ЦЕЛЬ НА ЭТОТ ИНТЕРВАЛ")).foregroundColor(dim)
+                    )
+                    .textFieldStyle(.plain)
+                    .font(palette.small)
+                    .foregroundStyle(accent)
                         .focused($editing)
                         .onSubmit { session.saveGoal(draft) }
-                    TermTextButton(title: tr("СОХРАНИТЬ")) { session.saveGoal(draft) }
+                    button(title: tr("СОХРАНИТЬ")) { session.saveGoal(draft) }
                 }
                 HStack(spacing: 12) {
-                    TermTextButton(
+                    button(
                         title: session.prefs.autoContinuePomodoro ? tr("[АВТО ВКЛ]") : tr("[АВТО ВЫКЛ]")
                     ) { session.prefs.autoContinuePomodoro.toggle() }
                     .help(tr("Автоматически начинать следующий этап"))
-                    TermTextButton(title: session.sound ? tr("[ЗВУК ВКЛ]") : tr("[ЗВУК ВЫКЛ]")) {
+                    button(title: session.sound ? tr("[ЗВУК ВКЛ]") : tr("[ЗВУК ВЫКЛ]")) {
                         session.sound.toggle()
                     }
-                    TermTextButton(title: tr("ПРОСЛУШАТЬ")) { session.play(finished: session.state.phase) }
-                    TermTextButton(
+                    button(title: tr("ПРОСЛУШАТЬ")) { session.play(finished: session.state.phase) }
+                    button(
                         title: tr("ОЧИСТИТЬ ЖУРНАЛ"),
                         color: dim,
                         disabled: session.state.entries.isEmpty
                     ) { session.clearJournal() }
                 }
-                Rectangle().fill(Term.dark).frame(height: 1)
+                Rectangle().fill(palette.dark).frame(height: 1)
                 ScrollView {
                     LazyVStack(alignment: .leading, spacing: 7) {
                         let days = Dictionary(grouping: session.state.entries) { Calendar.current.startOfDay(for: $0.start) }
                         ForEach(days.keys.sorted(by: >), id: \.self) { day in
                             Text(dayTitle(day))
-                                .font(Term.title)
+                                .font(palette.titleFont)
                                 .tracking(1)
                                 .foregroundStyle(dim)
                                 .padding(.top, 4)
@@ -468,18 +482,18 @@ private struct PomodoroJournal: View {
                                     Text(entry.completed ? tr("ЗАВЕРШЁН") : tr("ДОСРОЧНО"))
                                         .foregroundStyle(dim)
                                     if entry.completed && !entry.goal.isEmpty {
-                                        TermTextButton(title: entry.achieved ? "[x]" : "[ ]") {
+                                        button(title: entry.achieved ? "[x]" : "[ ]") {
                                             session.mark(entry.id)
                                         }
                                         .help(tr("Цель достигнута"))
                                     }
                                 }
-                                .font(Term.small)
+                                .font(palette.small)
                             }
                         }
                         if days.isEmpty {
                             Text(tr("Здесь появятся завершённые интервалы."))
-                                .font(Term.small)
+                                .font(palette.small)
                                 .foregroundStyle(dim)
                         }
                     }
@@ -529,7 +543,7 @@ private struct PomodoroJournal: View {
             .overlay(alignment: .bottomTrailing) {
                 if session.journalUnlocked { resizeHandle }
             }
-            .background(Term.background)
+            .background(palette.background)
             .onAppear { draft = session.state.goal; editing = focusGoal }
             .onChange(of: session.state.goal) { _, value in draft = value }
             .onKeyPress(.escape) { session.closeJournal(); return .handled }

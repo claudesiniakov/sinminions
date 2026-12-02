@@ -31,10 +31,52 @@ enum Term {
     static var title: Font { gothic ? Font.system(size: 11, weight: .bold, design: .serif) : small }
 }
 
+/// Палитра окна под конкретного персонажа. Раньше цвета брались из глобального
+/// `Term.theme`, и окно, нарисованное после смены персонажа, могло остаться в чужих цветах.
+struct TermPalette {
+    let theme: CompanionCharacter
+
+    var accent: Color {
+        switch theme {
+        case .f: return Color(nsColor: CompanionView.Palette.green)
+        case .ab: return Color(nsColor: CompanionView.Palette.rgb(0xf0d58c))
+        case .v: return Color(nsColor: CompanionView.Palette.vikchaText)
+        }
+    }
+    var dim: Color {
+        switch theme {
+        case .f: return Color(nsColor: CompanionView.Palette.greenDim)
+        case .ab: return Color(nsColor: CompanionView.Palette.rgb(0xb59a62))
+        case .v: return Color(nsColor: CompanionView.Palette.rgb(0xbf8dbd))
+        }
+    }
+    var dark: Color {
+        switch theme {
+        case .f: return Color(nsColor: CompanionView.Palette.greenDark)
+        case .ab: return Color(nsColor: CompanionView.Palette.rgb(0x7a2222))
+        case .v: return Color(nsColor: CompanionView.Palette.rgb(0x614363))
+        }
+    }
+    var background: Color {
+        switch theme {
+        case .f: return Color(nsColor: CompanionView.Palette.rgb(0x0b0f0a))
+        case .ab: return Color(nsColor: CompanionView.Palette.rgb(0x0e0808))
+        case .v: return Color(nsColor: CompanionView.Palette.vikchaPanel)
+        }
+    }
+    /// У стража заголовки — готический засечный шрифт, как в его окнах.
+    var titleFont: Font {
+        theme == .ab ? Font.system(size: 11, weight: .bold, design: .serif) : .system(size: 11, design: .monospaced)
+    }
+    var small: Font { .system(size: 11, design: .monospaced) }
+    var font: Font { .system(size: 13, design: .monospaced) }
+}
+
 /// Общий каркас окна в стиле терминала: заголовок, линия, строки развёртки, рамка и тень.
 /// Терминал и журнал берут его, чтобы окна не расходились по оформлению.
 struct TermShell<Trailing: View, Content: View>: View {
     let title: String
+    var theme: CompanionCharacter = .f
     var dashed = false
     /// Перетаскивание за заголовок: приходит приращение, а не абсолютное смещение.
     var onHeaderDrag: ((CGSize) -> Void)?
@@ -44,17 +86,19 @@ struct TermShell<Trailing: View, Content: View>: View {
 
     @State private var lastTranslation: CGSize = .zero
 
+    private var palette: TermPalette { TermPalette(theme: theme) }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 8) {
                 Text(title)
-                    .font(Term.title)
+                    .font(palette.titleFont)
                     .tracking(1)
-                    .foregroundStyle(Term.dim)
+                    .foregroundStyle(palette.dim)
                     .lineLimit(1)
                 Spacer(minLength: 4)
                 trailing
-                    .font(Term.small)
+                    .font(palette.small)
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 7)
@@ -74,21 +118,21 @@ struct TermShell<Trailing: View, Content: View>: View {
                         onHeaderDragEnd?()
                     }
             )
-            Rectangle().fill(Term.dark).frame(height: 1)
+            Rectangle().fill(palette.dark).frame(height: 1)
             content
                 .padding(12)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .background(Term.background.opacity(0.96))
+        .background(palette.background.opacity(0.96))
         .overlay { TermScanlines() }
         .overlay {
             Rectangle().strokeBorder(
-                dashed ? Term.green : Term.dim,
+                dashed ? palette.accent : palette.dim,
                 style: StrokeStyle(lineWidth: 1, dash: dashed ? [5, 3] : [])
             )
             .allowsHitTesting(false)
         }
-        .shadow(color: Term.green.opacity(0.35), radius: 8)
+        .shadow(color: palette.accent.opacity(0.35), radius: 8)
         .padding(10)
     }
 }
@@ -168,9 +212,9 @@ struct TerminalFrame<Content: View>: View {
                 }
                 if let session = model.pomodoro {
                     // Журнал Pomodoro открывается прямо из заголовка терминала.
-                    Text("◷")
-                        .font(.system(size: 15, weight: .medium, design: .monospaced))
-                        .padding(.horizontal, 2)
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 20, height: 18)
                         .foregroundStyle(dimColor)
                         .contentShape(Rectangle())
                         .onTapGesture { session.showJournal() }
@@ -181,9 +225,9 @@ struct TerminalFrame<Content: View>: View {
                 }
                 if window == .terminal, model.screen == .chat {
                     // Приколотый чат не закрывается, когда фокус уходит в другое приложение.
-                    Text(model.chatPinned ? "◉" : "○")
-                        .font(.system(size: 15, weight: .medium, design: .monospaced))
-                        .padding(.horizontal, 2)
+                    Image(systemName: model.chatPinned ? "pin.fill" : "pin")
+                        .font(.system(size: 12, weight: .semibold))
+                        .frame(width: 20, height: 18)
                         .foregroundStyle(model.chatPinned ? fg : dimColor)
                         .contentShape(Rectangle())
                         .onTapGesture { model.chatPinned.toggle() }
