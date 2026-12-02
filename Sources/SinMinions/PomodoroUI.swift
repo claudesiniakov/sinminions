@@ -41,6 +41,7 @@ final class PomodoroSession {
         state = defaults?.data(forKey: Self.stateKey)
             .flatMap { try? JSONDecoder().decode(Pomodoro.self, from: $0) } ?? Pomodoro()
         sound = prefs.pomodoroSound
+        journalEnabled = defaults?.bool(forKey: "pomodoro.journalEnabled") ?? false
     }
 
     func activate() {
@@ -144,7 +145,13 @@ final class PomodoroSession {
     }
     func mark(_ id: UUID) { state.toggleAchievement(id); save() }
 
-    func showJournal(focusGoal: Bool = false) {
+    /// Вернуть журнал вместе с терминалом: показываем, но фокус оставляем терминалу.
+    func restoreJournal() {
+        guard journalEnabled else { return }
+        showJournal(key: false)
+    }
+
+    func showJournal(focusGoal: Bool = false, key: Bool = true) {
         let panel = journal ?? makeJournalPanel()
         if journal == nil { journal = panel }
         if panel.contentView == nil || !(panel.contentView is NSHostingView<PomodoroJournal>) || focusGoal {
@@ -171,7 +178,7 @@ final class PomodoroSession {
         panel.isMovableByWindowBackground = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.delegate = panel
-        panel.onDismiss = { [weak self] in self?.closeJournal() }
+        panel.onDismiss = { [weak self] in self?.journalWasDismissed() }
         panel.onGeometryChange = { [weak self] in self?.saveJournalFrame() }
         // Место и размер запоминаем между запусками, но только если окно цело на экране.
         if let saved = UserDefaults.standard.string(forKey: Self.journalFrameKey).map(NSRectFromString),
@@ -190,6 +197,18 @@ final class PomodoroSession {
     /// Журнал открыт: по этому признаку контроллер понимает, что клик мимо окон его закроет.
     var journalIsOpen: Bool { journal?.isVisible ?? false }
 
+    /// Журнал был открыт: состояние запоминается, и при следующем открытии терминала
+    /// журнал вернётся вместе с ним. Сбрасывается только явным закрытием (× или Esc).
+    var journalEnabled: Bool {
+        didSet { defaults?.set(journalEnabled, forKey: Self.journalEnabledKey) }
+    }
+
+    /// Рамки терминала и монитора: журнал подтягивается к ним при перетаскивании.
+    @ObservationIgnored var neighboringFrames: () -> [CGRect] = { [] }
+
+    private static let journalEnabledKey = "pomodoro.journalEnabled"
+    private var suppressDismiss = false
+
     private static let journalFrameKey = "pomodoro.journalFrame"
 
     func saveJournalFrame() {
@@ -197,10 +216,24 @@ final class PomodoroSession {
         UserDefaults.standard.set(NSStringFromRect(journal.frame), forKey: Self.journalFrameKey)
     }
 
+    /// Явное закрытие крестиком или Esc: журнал больше не вернётся вместе с терминалом.
     func closeJournal() {
-        // Закрытие приходит и от крестика, и от потери фокуса: второй раз ничего не делаем.
+        journalEnabled = false
+        hideJournal()
+    }
+
+    /// Скрыть журнал, не сбрасывая состояние: терминал закрыли или щёлкнули мимо окон.
+    func hideJournal() {
         guard let journal, journal.isVisible else { return }
-        journal.close()
+        suppressDismiss = true
+        journal.orderOut(nil)
+        suppressDismiss = false
+    }
+
+    /// Потеря фокуса и клик мимо: скрываем, но помним, что журнал был открыт.
+    func journalWasDismissed() {
+        guard !suppressDismiss else { return }
+        hideJournal()
     }
 
     /// Очистить журнал и счётчик циклов; спрашиваем, потому что отменить нельзя.
@@ -398,8 +431,10 @@ private struct PomodoroJournal: View {
             dashed: session.journalUnlocked,
             onHeaderDrag: { delta in
                 guard session.journalUnlocked, let window else { return }
-                let origin = window.frame.origin
-                window.setFrameOrigin(CGPoint(x: origin.x + delta.width, y: origin.y - delta.height))
+                let moved = window.frame.offsetBy(dx: delta.width, dy: -delta.height)
+                // Близко к терминалу или монитору — подтягиваемся и выравниваемся.
+                let snapped = WindowSnap.snap(moved, to: session.neighboringFrames())
+                window.setFrameOrigin(snapped.origin)
             },
             onHeaderDragEnd: { session.saveJournalFrame() }
         ) {

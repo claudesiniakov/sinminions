@@ -180,6 +180,7 @@ final class CompanionController: NSObject {
         )
 
         panel.orderFrontRegardless()
+        pomodoro.neighboringFrames = { [weak self] in self?.console.windowFrames ?? [] }
         installClickOutside()
         startTimer()
         updateFullScreenHide()
@@ -629,6 +630,8 @@ final class CompanionController: NSObject {
         bubble.hide(animated: false)
         glide(to: CGPoint(x: place.moth.x - view.mothFrame.minX, y: place.moth.y - view.mothFrame.minY))
         console.open(terminalRect: terminalRect, monitorRect: monitorRect)
+        // Журнал — часть терминала: открывается вместе с ним, если был открыт.
+        pomodoro.restoreJournal()
         // В меню есть строка ввода: клавиатуре нужно ключевое окно.
         console.activateForTyping()
         onStateChange()
@@ -636,6 +639,8 @@ final class CompanionController: NSObject {
 
     private func closeConsole(returnHome: Bool) {
         console.close()
+        // Журнал живёт вместе с терминалом: скрываем, но помним, что он был открыт.
+        pomodoro.hideJournal()
         let home = consoleHome
         consoleHome = nil
         if returnHome, let home {
@@ -1352,8 +1357,9 @@ final class CompanionController: NSObject {
 
     /// Закрыть чат и журнал. `force` — клик мимо окон: закрываем даже при включённой
     /// настройке «не закрывать при потере фокуса». Прикол отменяет закрытие всегда.
+    /// Журнал при этом скрывается, но состояние «был открыт» сохраняется.
     private func closeWhenLeaving(force: Bool = false) {
-        pomodoro.closeJournal()
+        pomodoro.hideJournal()
         guard engine.mode == .console, console.isOpen, !console.model.chatPinned else { return }
         guard force || !prefs.chatStaysOpen else { return }
         apply(engine.handle(.closeConsole, now: now))
