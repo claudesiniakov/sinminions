@@ -102,7 +102,7 @@ public enum Gauge {
 }
 
 public enum MetricFormat {
-    static func number(_ value: Double) -> String {
+    public static func number(_ value: Double) -> String {
         String(format: "%.1f", value).replacingOccurrences(of: ".", with: ",")
     }
 

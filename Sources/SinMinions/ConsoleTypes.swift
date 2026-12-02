@@ -18,6 +18,10 @@ struct SystemSnapshot: Equatable {
     var netUp: Double = 0
     var uptime: Double = 0
     var thermal: ProcessInfo.ThermalState = .nominal
+    /// Сколько потребляет сам SinMinions — отдельно от системы.
+    var appCPU: Double = 0
+    var appMemory: UInt64 = 0
+    var appUsageKnown = false
 }
 
 /// Читает простые метрики системы; скорости считаются между соседними замерами.
@@ -26,11 +30,13 @@ final class SystemMonitor {
     private var lastTicks: CPUTicks?
     private var lastNet: InterfaceCounters?
     private var lastTime: Double?
+    private var appMeter = AppUsageMeter()
 
     func reset() {
         lastTicks = nil
         lastNet = nil
         lastTime = nil
+        appMeter.reset()
     }
 
     func sample() -> SystemSnapshot {
@@ -66,6 +72,12 @@ final class SystemMonitor {
         }
         snapshot.uptime = time
         snapshot.thermal = ProcessInfo.processInfo.thermalState
+        if let usage = ProcessUsage.read() {
+            let app = appMeter.sample(at: time, cpuSeconds: usage.cpuSeconds, residentBytes: usage.residentBytes)
+            snapshot.appCPU = app.cpuFraction
+            snapshot.appMemory = app.residentBytes
+            snapshot.appUsageKnown = true
+        }
         return snapshot
     }
 

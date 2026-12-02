@@ -283,6 +283,10 @@ struct MonitorView: View {
                 gauge(tr("ЦП"), s.cpu.map { Gauge.percent($0) } ?? "…", s.cpu ?? 0)
                 gauge(tr("ПАМЯТЬ"), "\(MetricFormat.bytes(s.memoryUsed)) / \(MetricFormat.bytes(s.memoryTotal))",
                       fraction(s.memoryUsed, s.memoryTotal))
+                if s.appUsageKnown {
+                    // Расход самого приложения: видно, сколько добавляет компаньон к системе.
+                    line(tr("ПРИЛОЖЕНИЕ"), MetricFormat.number(s.appCPU * 100) + "% · " + MetricFormat.bytes(s.appMemory))
+                }
                 gauge(tr("ДИСК"), "\(MetricFormat.bytes(s.diskUsed)) / \(MetricFormat.bytes(s.diskTotal))",
                       fraction(s.diskUsed, s.diskTotal))
                 if let battery = s.battery {
