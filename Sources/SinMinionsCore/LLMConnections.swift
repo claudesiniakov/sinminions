@@ -7,6 +7,7 @@ public enum LLMProvider: String, Codable, CaseIterable, Sendable {
     case gpt
     case grok
     case gemini
+    case glm
 
     public var title: String {
         switch self {
@@ -16,6 +17,7 @@ public enum LLMProvider: String, Codable, CaseIterable, Sendable {
         case .gpt: return "GPT"
         case .grok: return "Grok"
         case .gemini: return "Gemini"
+        case .glm: return "GLM"
         }
     }
 
@@ -28,6 +30,7 @@ public enum LLMProvider: String, Codable, CaseIterable, Sendable {
         case .gpt: return OpenAICompatibleAPI.gptModels
         case .grok: return OpenAICompatibleAPI.grokModels
         case .gemini: return OpenAICompatibleAPI.geminiModels
+        case .glm: return OpenAICompatibleAPI.glmModels
         }
     }
 
@@ -42,7 +45,7 @@ public enum LLMProvider: String, Codable, CaseIterable, Sendable {
     public func normalizedKey(_ raw: String) -> String? {
         switch self {
         case .gigachat: return GigaChatAPI.normalizedKey(raw)
-        case .deepseek, .claude, .gpt, .grok, .gemini: return DeepSeekAPI.normalizedKey(raw)
+        case .deepseek, .claude, .gpt, .grok, .gemini, .glm: return DeepSeekAPI.normalizedKey(raw)
         }
     }
 }

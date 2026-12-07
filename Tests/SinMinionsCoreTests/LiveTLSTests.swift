@@ -71,7 +71,7 @@ final class LiveTLSTests: XCTestCase {
             ("Claude chat", AnthropicAPI.chatRequest(key: fake, model: "claude-haiku-5-5", messages: messages)),
             ("Claude models", AnthropicAPI.modelsRequest(key: fake)),
         ]
-        for provider in [LLMProvider.gpt, .grok, .gemini] {
+        for provider in [LLMProvider.gpt, .grok, .gemini, .glm] {
             requests.append(("\(provider.title) chat", OpenAICompatibleAPI.chatRequest(provider: provider, key: fake, model: provider.defaultModel, messages: messages)!))
             requests.append(("\(provider.title) models", OpenAICompatibleAPI.modelsRequest(provider: provider, key: fake)!))
         }

@@ -9,6 +9,7 @@ final class LLMService: Sendable {
     private let gpt = OpenAICompatibleClient(provider: .gpt)
     private let grok = OpenAICompatibleClient(provider: .grok)
     private let gemini = OpenAICompatibleClient(provider: .gemini)
+    private let glm = OpenAICompatibleClient(provider: .glm)
 
     func send(
         _ messages: [ChatMessage], connection: LLMConnection, key: String,
@@ -27,6 +28,8 @@ final class LLMService: Sendable {
             return try await grok.send(messages, key: key, model: connection.model, onDelta: onDelta)
         case .gemini:
             return try await gemini.send(messages, key: key, model: connection.model, onDelta: onDelta)
+        case .glm:
+            return try await glm.send(messages, key: key, model: connection.model, onDelta: onDelta)
         }
     }
 
@@ -37,7 +40,7 @@ final class LLMService: Sendable {
             return try await gigaChat.limits(key: key, scope: connection.scope, model: connection.model)
         case .deepseek:
             return try await deepSeek.limits(key: key)
-        case .claude, .gpt, .grok, .gemini:
+        case .claude, .gpt, .grok, .gemini, .glm:
             // Остаток по обычному ключу эти сервисы не отдают.
             return nil
         }
@@ -59,6 +62,8 @@ final class LLMService: Sendable {
             return try await grok.check(key: key)
         case .gemini:
             return try await gemini.check(key: key)
+        case .glm:
+            return try await glm.check(key: key)
         }
     }
 }

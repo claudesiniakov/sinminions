@@ -266,10 +266,12 @@ final class MoreProvidersTests: XCTestCase {
         XCTAssertEqual(OpenAICompatibleAPI.endpoints(for: .gpt)?.chat.absoluteString, "https://api.openai.com/v1/chat/completions")
         XCTAssertEqual(OpenAICompatibleAPI.endpoints(for: .grok)?.models.absoluteString, "https://api.x.ai/v1/models")
         XCTAssertEqual(OpenAICompatibleAPI.endpoints(for: .gemini)?.chat.absoluteString, "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")
+        XCTAssertEqual(OpenAICompatibleAPI.endpoints(for: .glm)?.chat.absoluteString, "https://api.z.ai/api/paas/v4/chat/completions")
+        XCTAssertEqual(OpenAICompatibleAPI.endpoints(for: .glm)?.models.absoluteString, "https://api.z.ai/api/paas/v4/models")
         XCTAssertNil(OpenAICompatibleAPI.endpoints(for: .claude))
         XCTAssertNil(OpenAICompatibleAPI.chatRequest(provider: .deepseek, key: "k", model: "m", messages: []))
         let messages = [ChatMessage(.system, "кратко"), ChatMessage(.user, "привет")]
-        for provider in [LLMProvider.gpt, .grok, .gemini] {
+        for provider in [LLMProvider.gpt, .grok, .gemini, .glm] {
             let request = try XCTUnwrap(OpenAICompatibleAPI.chatRequest(provider: provider, key: "k-1", model: provider.defaultModel, messages: messages))
             XCTAssertEqual(request.value(forHTTPHeaderField: "Authorization"), "Bearer k-1")
             let body = try XCTUnwrap(JSONSerialization.jsonObject(with: XCTUnwrap(request.httpBody)) as? [String: Any])
@@ -1434,8 +1436,9 @@ final class DeepSeekAPITests: XCTestCase {
     }
 
     func testProviderCatalog() {
-        XCTAssertEqual(LLMProvider.allCases, [.gigachat, .deepseek, .claude, .gpt, .grok, .gemini])
+        XCTAssertEqual(LLMProvider.allCases, [.gigachat, .deepseek, .claude, .gpt, .grok, .gemini, .glm])
         XCTAssertEqual(LLMProvider.deepseek.defaultModel, "deepseek-flash")
+        XCTAssertEqual(LLMProvider.glm.defaultModel, "glm-4.6")
         XCTAssertFalse(LLMProvider.deepseek.usesScope)
         XCTAssertTrue(LLMProvider.gigachat.usesScope)
         XCTAssertEqual(LLMConnection(name: "d", provider: .deepseek).model, "deepseek-flash")

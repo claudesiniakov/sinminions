@@ -67,6 +67,9 @@ public enum OpenAICompatibleAPI {
         "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash",
         "gemini-4-hydrogen", "gemini-4-argon", "gemini-4-carbon",
     ]
+    /// GLM (Zhipu): OpenAI-совместимый адрес z.ai; новых моделей (например, пятого
+    /// поколения) нет в списке — их вводят вручную.
+    public static let glmModels = ["glm-4.6", "glm-4.5", "glm-4.5-air", "glm-4.5-flash"]
 
     /// Адреса чата и списка моделей; nil — провайдер не из этой группы.
     public static func endpoints(for provider: LLMProvider) -> (chat: URL, models: URL)? {
@@ -79,6 +82,11 @@ public enum OpenAICompatibleAPI {
             return (
                 URL(string: "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions")!,
                 URL(string: "https://generativelanguage.googleapis.com/v1beta/openai/models")!
+            )
+        case .glm:
+            return (
+                URL(string: "https://api.z.ai/api/paas/v4/chat/completions")!,
+                URL(string: "https://api.z.ai/api/paas/v4/models")!
             )
         case .gigachat, .deepseek, .claude:
             return nil
@@ -104,9 +112,9 @@ public enum OpenAICompatibleAPI {
         ]
         if stream {
             body["stream"] = true
-            // У Gemini адрес совместимости не обещает stream_options — не рискуем;
-            // расход токенов у него в стриме не приходит, показываем без него.
-            if provider != .gemini {
+            // У Gemini и GLM адрес совместимости не обещает stream_options — не рискуем;
+            // расход токенов у них, если приходит, приходит в последнем чанке сам.
+            if provider != .gemini && provider != .glm {
                 body["stream_options"] = ["include_usage": true]
             }
         } else {
