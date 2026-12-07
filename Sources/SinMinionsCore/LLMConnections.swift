@@ -37,7 +37,7 @@ public enum LLMProvider: String, Codable, CaseIterable, Sendable {
     public var defaultModel: String { models[0] }
 
     /// Есть ли у провайдера способ узнать остаток по обычному ключу (у остальных такого нет).
-    public var supportsLimits: Bool { self == .gigachat || self == .deepseek }
+    public var supportsLimits: Bool { self == .gigachat || self == .deepseek || self == .glm }
 
     /// У GigaChat есть область доступа (физлица, ИП и юрлица); у DeepSeek её нет.
     public var usesScope: Bool { self == .gigachat }

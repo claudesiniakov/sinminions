@@ -59,6 +59,39 @@ public enum AnthropicAPI {
     }
 }
 
+/// GLM (Zhipu): остаток на счёте — на том же OpenAI-совместимом адресе z.ai.
+/// Формат ответа нет возможности проверить без живого ключа, поэтому разбор
+/// терпимый: не узнали поля — «нет данных», а не ошибка.
+public enum GLMAPI {
+    public static let balanceURL = URL(string: "https://api.z.ai/api/paas/v4/finance/balance")!
+
+    public static func balanceRequest(key: String) -> URLRequest {
+        var request = URLRequest(url: balanceURL)
+        request.httpMethod = "GET"
+        request.timeoutInterval = 30
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+        return request
+    }
+
+    /// «баланс 25.31»; если есть подарочный остаток — «баланс 25.31 + 0.50». nil — не разобрать.
+    public static func parseBalance(_ data: Data) -> String? {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return nil }
+        let ok = (json["success"] as? Bool) == true || (json["code"] as? NSNumber)?.intValue == 200
+        guard ok, let fields = json["data"] as? [String: Any] else { return nil }
+        func amount(_ name: String) -> Double? {
+            if let text = fields[name] as? String { return Double(text) }
+            return (fields[name] as? NSNumber)?.doubleValue
+        }
+        guard let cash = amount("balance") else { return nil }
+        var parts = [String(format: "%.2f", cash)]
+        if let gift = amount("gift_balance"), gift > 0 {
+            parts.append(String(format: "%.2f", gift))
+        }
+        return tr("баланс ") + parts.joined(separator: " + ")
+    }
+}
+
 /// GPT (OpenAI), Grok (xAI) и Gemini (Google): общий формат chat completions.
 public enum OpenAICompatibleAPI {
     public static let gptModels = ["gpt-6-luna", "gpt-6.1-terra", "gpt-6.2-sol", "gpt-6.2-astra"]

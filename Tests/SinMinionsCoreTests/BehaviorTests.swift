@@ -225,7 +225,7 @@ final class MoreProvidersTests: XCTestCase {
             XCTAssertEqual(provider.normalizedKey("  Bearer k-1\n"), provider == .gigachat ? "Bearerk-1" : "k-1")
         }
         XCTAssertFalse(LLMProvider.claude.usesScope)
-        XCTAssertEqual(LLMProvider.allCases.filter(\.supportsLimits), [.gigachat, .deepseek])
+        XCTAssertEqual(LLMProvider.allCases.filter(\.supportsLimits), [.gigachat, .deepseek, .glm])
     }
 
     func testClaudeRequestShape() throws {
@@ -1433,6 +1433,21 @@ final class DeepSeekAPITests: XCTestCase {
         XCTAssertEqual(LLMError.http(401, nil, .direct).errorDescription, "Ключ API не подходит")
         XCTAssertEqual(LLMError.http(402, "Insufficient Balance", .direct).errorDescription, "Недостаточно средств на балансе — Insufficient Balance")
         XCTAssertEqual(LLMError.http(503, nil, .direct).errorDescription, "Сервис перегружен, попробуйте позже")
+    }
+
+    /// Остаток GLM: форма ответа проверена только по докам, парсер обязан быть терпимым.
+    func testGLMBalanceParsing() throws {
+        func json(_ text: String) -> Data { Data(text.utf8) }
+        XCTAssertEqual(GLMAPI.parseBalance(json(#"{"code":200,"msg":"OK","data":{"balance":"25.31","gift_balance":"0.50"}}"#)), "баланс 25.31 + 0.50")
+        XCTAssertEqual(GLMAPI.parseBalance(json(#"{"code":200,"msg":"OK","data":{"balance":"25.31"}}"#)), "баланс 25.31")
+        XCTAssertEqual(GLMAPI.parseBalance(json(#"{"code":200,"msg":"OK","data":{"balance":25.31}}"#)), "баланс 25.31")
+        XCTAssertEqual(GLMAPI.parseBalance(json(#"{"code":200,"msg":"OK","data":{"gift_balance":"0.50"}}"#)), nil)
+        // Ошибка авторизации и неожиданные формы — «нет данных», не крэш.
+        XCTAssertEqual(GLMAPI.parseBalance(json(#"{"error":{"code":"1000","message":"身份验证失败。"}}"#)), nil)
+        XCTAssertEqual(GLMAPI.parseBalance(json(#"{"code":500,"msg":"fail","data":{}}"#)), nil)
+        XCTAssertEqual(GLMAPI.parseBalance(json("не-json")), nil)
+        XCTAssertNotNil(GLMAPI.balanceRequest(key: "k").url)
+        XCTAssertEqual(GLMAPI.balanceRequest(key: "k").url?.absoluteString, "https://api.z.ai/api/paas/v4/finance/balance")
     }
 
     func testProviderCatalog() {

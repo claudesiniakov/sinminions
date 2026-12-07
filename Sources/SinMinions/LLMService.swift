@@ -40,7 +40,9 @@ final class LLMService: Sendable {
             return try await gigaChat.limits(key: key, scope: connection.scope, model: connection.model)
         case .deepseek:
             return try await deepSeek.limits(key: key)
-        case .claude, .gpt, .grok, .gemini, .glm:
+        case .glm:
+            return try await glm.limits(key: key)
+        case .claude, .gpt, .grok, .gemini:
             // Остаток по обычному ключу эти сервисы не отдают.
             return nil
         }
