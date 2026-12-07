@@ -106,6 +106,9 @@ final class StatusMenu: NSObject, NSMenuDelegate {
         versionDivider.isHidden = versionItem.isHidden
         refreshPomodoro()
         cornerItem.title = tr("Вернуть в угол")
+        chatItem.title = tr("Чат (⌥⌘C)")
+        helpItem.title = tr("Что умеет")
+        onboardingItem.title = tr("Мастер знакомства…")
         settingsItem.title = tr("Настройки…")
         quitItem.title = tr("Завершить SinMinions")
         hideItem.title = controller.hiddenByUser ? tr("Показать") : tr("Скрыть")
