@@ -221,6 +221,7 @@ zsh: не удалось запустить: %@	zsh: failed to start: %@	zsh: St
 ОШИБКА: 	ERROR: 	FEHLER: 	ERROR: 
 Область доступа	Access scope	Zugriffsbereich	Ámbito de acceso
 Обновить	Update	Aktualisieren	Actualizar
+Что нового в %@	What's new in %@	Neu in %@	Novedades de %@
 Обновить до %@	Update to %@	Auf %@ aktualisieren	Actualizar a %@
 Обновление	Update	Aktualisierung	Actualización
 Обновление…	Updating…	Aktualisiere…	Actualizando…
@@ -276,7 +277,7 @@ zsh: не удалось запустить: %@	zsh: failed to start: %@	zsh: St
 РАСКЛАДКА ОКОН СБРОШЕНА	WINDOW LAYOUT RESET	FENSTERANORDNUNG ZURÜCKGESETZT	DISPOSICIÓN DE VENTANAS RESTABLECIDA
 РЕДКО (5–15 МИН)	RARE (5–15 MIN)	SELTEN (5–15 MIN)	RARA VEZ (5–15 MIN)
 РЕПЛИКИ: 	LINES: 	SPRÜCHE: 	FRASES: 
-РУССКИЕ НАЗВАНИЯ: /помощь /сон /кофе /петь /аналитика /терминал /скрыть /угол /разблокировать /заблокировать /сброс /настройки /очистить /след /пред	RUSSIAN NAMES ALSO WORK: /помощь /сон /кофе /петь /аналитика /терминал /скрыть /угол /разблокировать /заблокировать /сброс /настройки /очистить /след /пред	RUSSISCHE NAMEN FUNKTIONIEREN AUCH: /помощь /сон /кофе /петь /аналитика /терминал /скрыть /угол /разблокировать /заблокировать /сброс /настройки /очистить /след /пред	TAMBIÉN FUNCIONAN LOS NOMBRES RUSOS: /помощь /сон /кофе /петь /аналитика /терминал /скрыть /угол /разблокировать /заблокировать /сброс /настройки /очистить /след /пред
+РУССКИЕ НАЗВАНИЯ: /помодоро /помощь /сон /кофе /петь /аналитика /терминал /скрыть /угол /разблокировать /заблокировать /сброс /настройки /очистить /след /пред	RUSSIAN NAMES ALSO WORK: /помодоро /помощь /сон /кофе /петь /аналитика /терминал /скрыть /угол /разблокировать /заблокировать /сброс /настройки /очистить /след /пред	RUSSISCHE NAMEN FUNKTIONIEREN AUCH: /помодоро /помощь /сон /кофе /петь /аналитика /терминал /скрыть /угол /разблокировать /заблокировать /сброс /настройки /очистить /след /пред	TAMBIÉN FUNCIONAN LOS NOMBRES RUSOS: /помодоро /помощь /сон /кофе /петь /аналитика /терминал /скрыть /угол /разблокировать /заблокировать /сброс /настройки /очистить /след /пред
 Разблокировать: окна можно двигать и менять их размер	Unlock: windows can be moved and resized	Entsperren: Fenster lassen sich verschieben und in der Größe ändern	Desbloquear: las ventanas se pueden mover y redimensionar
 Разбудить	Wake up	Aufwecken	Despertar
 Размер	Size	Größe	Tamaño

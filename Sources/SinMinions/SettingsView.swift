@@ -535,6 +535,17 @@ private struct AboutSettings: View {
                     Text(details).font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            if case let .available(release) = updater.state {
+                let notes = ReleaseNotes.plain(from: release.notes)
+                if !notes.isEmpty {
+                    Section(trf("Что нового в %@", "\(release.version.description)")) {
+                        Text(notes)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                }
+            }
             Section(tr("О программе")) {
                 LabeledContent(tr("Версия"), value: updater.currentVersionString)
                 Link(tr("Репозиторий на GitHub"), destination: URL(string: "https://github.com/claudesiniakov/sinminions")!)
