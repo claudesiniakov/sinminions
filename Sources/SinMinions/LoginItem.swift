@@ -1,55 +1,39 @@
 import Foundation
+import ServiceManagement
 
-/// Автозапуск при входе в систему через агент запуска пользователя.
-/// Запись привязана к пути приложения, а не к его подписи, поэтому переживает обновления.
+/// Автозапуск при входе в систему — штатный SMAppService (macOS 14+).
+/// Статус синхронизирован с «Объектами входа» в Системных настройках: отключение там
+/// сразу видно в настройках приложения, и наоборот. Путь приложения служба отслеживает сама.
 @MainActor
 enum LoginItem {
-    static let label = "com.claudesiniakov.sinminions.login"
+    /// Метка старого агента запуска: записи в ~/Library/LaunchAgents переносятся на SMAppService.
+    static let legacyLabel = "com.claudesiniakov.sinminions.login"
 
-    static var plistURL: URL {
+    private static var legacyPlistURL: URL {
         URL(fileURLWithPath: NSHomeDirectory())
-            .appendingPathComponent("Library/LaunchAgents/\(label).plist")
+            .appendingPathComponent("Library/LaunchAgents/\(legacyLabel).plist")
     }
 
-    private static var executablePath: String {
-        Updater.installURL.appendingPathComponent("Contents/MacOS/SinMinions").path
-    }
-
-    private static var registeredPath: String? {
-        guard let plist = NSDictionary(contentsOf: plistURL),
-              let arguments = plist["ProgramArguments"] as? [String] else { return nil }
-        return arguments.first
-    }
-
-    static var isEnabled: Bool { registeredPath != nil }
+    static var isEnabled: Bool { SMAppService.mainApp.status == .enabled }
 
     static func enable() throws {
-        var plist: [String: Any] = [
-            "Label": label,
-            "ProgramArguments": [executablePath],
-            "RunAtLoad": true,
-            "ProcessType": "Interactive",
-            "LimitLoadToSessionType": "Aqua",
-        ]
-        if let bundleID = Bundle.main.bundleIdentifier {
-            // Чтобы в «Объектах входа» запись показывалась под именем приложения.
-            plist["AssociatedBundleIdentifiers"] = [bundleID]
-        }
-        try FileManager.default.createDirectory(
-            at: plistURL.deletingLastPathComponent(), withIntermediateDirectories: true
-        )
-        let data = try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
-        try data.write(to: plistURL, options: .atomic)
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        try SMAppService.mainApp.register()
     }
 
     static func disable() throws {
-        guard FileManager.default.fileExists(atPath: plistURL.path) else { return }
-        try FileManager.default.removeItem(at: plistURL)
+        guard Bundle.main.bundleIdentifier != nil else { return }
+        try SMAppService.mainApp.unregister()
     }
 
-    /// Приложение переместили — обновляем путь в записи автозапуска.
-    static func repairIfMoved() {
-        guard let registered = registeredPath, registered != executablePath else { return }
-        try? enable()
+    /// Однократный перенос со старой схемы: агент запуска в LaunchAgents удаляем,
+    /// взамен регистрируем приложение в SMAppService (если оно было включено).
+    static func migrateFromLaunchAgent() {
+        guard FileManager.default.fileExists(atPath: legacyPlistURL.path) else { return }
+        let wasEnabled = (NSDictionary(contentsOf: legacyPlistURL)?["ProgramArguments"] as? [String])?.first != nil
+        try? FileManager.default.removeItem(at: legacyPlistURL)
+        if wasEnabled, Bundle.main.bundleIdentifier != nil {
+            try? enable()
+        }
     }
 }
