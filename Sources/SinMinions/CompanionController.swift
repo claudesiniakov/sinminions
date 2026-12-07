@@ -62,6 +62,8 @@ final class CompanionController: NSObject {
     private var suspendedBySystem = false
     /// Скрыт, потому что активное приложение занимает экран целиком.
     private var hiddenForFullScreen = false
+    /// Последнее известное «Уменьшение движения»: уведомления о других опциях игнорируем.
+    private var lastReduceAmbient = Motion.reduceAmbient
 
     /// Меняется то, что показывает меню (скрыт, спит).
     var onStateChange: () -> Void = {}
@@ -180,9 +182,10 @@ final class CompanionController: NSObject {
         )
         // «Уменьшение движения» переключили: пересобираем вид — декоративные
         // анимации включаются и отключаются вместе с настройкой. У свойства нет
-        // уведомления, только KVO.
-        NSWorkspace.shared.addObserver(
-            self, forKeyPath: "accessibilityDisplayShouldReduceMotion", options: [], context: nil
+        // сеттера, KVO на него не работает; штатный путь — уведомление из доков AppKit.
+        workspace.addObserver(
+            self, selector: #selector(accessibilityDisplayOptionsChanged),
+            name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil
         )
 
         panel.orderFrontRegardless()
@@ -1294,16 +1297,12 @@ final class CompanionController: NSObject {
         announce(.wake)
     }
 
-    /// «Уменьшение движения» переключили: арты строятся один раз, поэтому
-    /// вид пересобирается целиком — анимации перечитают настройку.
-    override func observeValue(
-        forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
-        context: UnsafeMutableRawPointer?
-    ) {
-        guard keyPath == "accessibilityDisplayShouldReduceMotion" else {
-            super.observeValue(forKeyPath: keyPath, of: object, change: change, context: context)
-            return
-        }
+    /// Уведомление приходит на любую опцию доступности (контраст, инверсия и т.д.):
+    /// вид пересобираем только если сменилось именно «Уменьшение движения».
+    @objc private func accessibilityDisplayOptionsChanged() {
+        let reduce = Motion.reduceAmbient
+        guard reduce != lastReduceAmbient else { return }
+        lastReduceAmbient = reduce
         rebuildView()
     }
 

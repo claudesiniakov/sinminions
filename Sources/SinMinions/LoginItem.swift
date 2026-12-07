@@ -26,14 +26,20 @@ enum LoginItem {
         try SMAppService.mainApp.unregister()
     }
 
-    /// Однократный перенос со старой схемы: агент запуска в LaunchAgents удаляем,
-    /// взамен регистрируем приложение в SMAppService (если оно было включено).
+    /// Однократный перенос со старой схемы: регистрируем приложение в SMAppService,
+    /// и только при успехе удаляем агент запуска в LaunchAgents. Иначе неудачная
+    /// регистрация (подпись, песочница) теряла бы автозапуск молча и навсегда.
     static func migrateFromLaunchAgent() {
         guard FileManager.default.fileExists(atPath: legacyPlistURL.path) else { return }
         let wasEnabled = (NSDictionary(contentsOf: legacyPlistURL)?["ProgramArguments"] as? [String])?.first != nil
-        try? FileManager.default.removeItem(at: legacyPlistURL)
-        if wasEnabled, Bundle.main.bundleIdentifier != nil {
-            try? enable()
+        if wasEnabled, Bundle.main.bundleIdentifier != nil, !isEnabled {
+            do {
+                try enable()
+            } catch {
+                // Плазт оставляем: попытка повторится при следующем запуске.
+                return
+            }
         }
+        try? FileManager.default.removeItem(at: legacyPlistURL)
     }
 }
