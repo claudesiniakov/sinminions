@@ -1438,7 +1438,7 @@ final class DeepSeekAPITests: XCTestCase {
     func testProviderCatalog() {
         XCTAssertEqual(LLMProvider.allCases, [.gigachat, .deepseek, .claude, .gpt, .grok, .gemini, .glm])
         XCTAssertEqual(LLMProvider.deepseek.defaultModel, "deepseek-flash")
-        XCTAssertEqual(LLMProvider.glm.defaultModel, "glm-4.6")
+        XCTAssertEqual(LLMProvider.glm.defaultModel, "glm-5.4")
         XCTAssertFalse(LLMProvider.deepseek.usesScope)
         XCTAssertTrue(LLMProvider.gigachat.usesScope)
         XCTAssertEqual(LLMConnection(name: "d", provider: .deepseek).model, "deepseek-flash")

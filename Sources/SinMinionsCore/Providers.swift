@@ -67,9 +67,12 @@ public enum OpenAICompatibleAPI {
         "gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash",
         "gemini-4-hydrogen", "gemini-4-argon", "gemini-4-carbon",
     ]
-    /// GLM (Zhipu): OpenAI-совместимый адрес z.ai; новых моделей (например, пятого
-    /// поколения) нет в списке — их вводят вручную.
-    public static let glmModels = ["glm-4.6", "glm-4.5", "glm-4.5-air", "glm-4.5-flash"]
+    /// GLM (Zhipu): OpenAI-совместимый адрес z.ai. Пятое поколение подтверждено
+    /// живым списком моделей; остальное (серединные выпуски, vision) вводится вручную.
+    public static let glmModels = [
+        "glm-5.4", "glm-5.3", "glm-5.3-flash",
+        "glm-4.6", "glm-4.5", "glm-4.5-air", "glm-4.5-flash",
+    ]
 
     /// Адреса чата и списка моделей; nil — провайдер не из этой группы.
     public static func endpoints(for provider: LLMProvider) -> (chat: URL, models: URL)? {
