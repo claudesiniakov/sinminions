@@ -157,7 +157,14 @@ final class PomodoroSession {
         if panel.contentView == nil || !(panel.contentView is NSHostingView<PomodoroJournal>) || focusGoal {
             panel.contentView = NSHostingView(rootView: PomodoroJournal(session: self, focusGoal: focusGoal))
         }
-        panel.makeKeyAndOrderFront(nil)
+        // Восстановление вместе с терминалом показывает журнал без фокуса: если забрать
+        // ключ себе, то следующий activateForTyping() терминала уронит windowDidResignKey,
+        // и журнал спрячется в тот же проход цикла, так и не появившись.
+        if key {
+            panel.makeKeyAndOrderFront(nil)
+        } else {
+            panel.orderFront(nil)
+        }
     }
 
     /// Панель журнала в одном стиле с терминалом и монитором: без системной рамки,
@@ -373,7 +380,16 @@ final class PomodoroJournalPanel: NSPanel, NSWindowDelegate {
     override var canBecomeKey: Bool { true }
 
     func windowDidResignKey(_ notification: Notification) {
-        onDismiss()
+        // Журнал — часть терминала: пока ключ уходит в другое окно самого приложения
+        // (печать в чате при открытом журнале), журнал остаётся. Прячем, когда ключ
+        // забрало другое приложение, окно настроек или его вообще нет (клик мимо окон).
+        // Проверяем на следующем тике: к моменту уведомления новое ключевое окно
+        // могло ещё не смениться.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, self.isVisible else { return }
+            if let key = NSApp.keyWindow, key !== self, key is NSPanel { return }
+            self.onDismiss()
+        }
     }
 
     func windowDidMove(_ notification: Notification) { onGeometryChange() }
