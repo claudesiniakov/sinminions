@@ -460,7 +460,7 @@ private struct ConnectionEditor: View {
         case .gemini:
             return tr("API-ключ — на aistudio.google.com/apikey. Запросы идут на OpenAI-совместимый адрес Google. Остаток не отдаётся: лимиты смотрите в AI Studio. Нужной модели нет в списке — выберите «Другая…».")
         case .glm:
-            return tr("API-ключ — на z.ai (open.bigmodel.cn — для платформы Китая). Запросы идут на OpenAI-совместимый адрес Zhipu. Остаток — finance-эндпоинт Zhipu, сумма в валюте счёта. Нужной модели нет в списке — выберите «Другая…».")
+            return tr("API-ключ — на z.ai (open.bigmodel.cn — для платформы Китая). Запросы идут на OpenAI-совместимый адрес Zhipu. API остатка у z.ai нет: лимиты смотрите в личном кабинете. Нужной модели нет в списке — выберите «Другая…».")
         }
     }
 

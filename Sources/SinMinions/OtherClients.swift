@@ -131,11 +131,5 @@ actor OpenAICompatibleClient {
         guard status == 200 else { throw LLMError.http(status, LLMResponse.errorDetail(data), .direct) }
         return HTTPTransport.modelCount(data)
     }
-    /// Только GLM: остаток на счёте — finance-эндпоинт Zhipu.
-    func limits(key: String) async throws -> String? {
-        guard provider == .glm else { return nil }
-        let (data, status) = try await HTTPTransport.perform(GLMAPI.balanceRequest(key: key), service: "GLM")
-        guard status == 200 else { throw LLMError.http(status, LLMResponse.errorDetail(data), .direct) }
-        return GLMAPI.parseBalance(data)
-    }
 }
+
