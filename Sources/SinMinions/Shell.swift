@@ -61,7 +61,16 @@ final class ShellSession {
         if isRunning {
             add(.command, text)
             openOutput = false
-            stdin?.fileHandleForWriting.write(Data((text + "\n").utf8))
+            // Процесс мог уже выйти, а terminationHandler — ещё не сработать (он ждёт
+            // дочитывания вывода): запись в пайп без читателя роняет приложение
+            // неулавливаемым ObjC-исключением, поэтому пишем с обработкой ошибки.
+            guard let stdin else { return }
+            do {
+                try stdin.fileHandleForWriting.write(contentsOf: Data((text + "\n").utf8))
+            } catch {
+                try? stdin.fileHandleForWriting.close()
+                self.stdin = nil
+            }
             return
         }
         let trimmed = text.trimmingCharacters(in: .whitespaces)
