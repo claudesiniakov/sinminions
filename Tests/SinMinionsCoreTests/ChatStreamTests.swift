@@ -95,6 +95,64 @@ final class ChatStreamTests: XCTestCase {
         XCTAssertFalse(parser.finished)
     }
 
+    // MARK: - SSELineSplitter (поток байтов → строки, включая пустые)
+
+    /// Прогон байтов по одному — как из URLSession.bytes.
+    private func split(_ text: String) -> [String] {
+        var splitter = SSELineSplitter()
+        var lines = text.utf8.flatMap { splitter.feed($0) }
+        lines += splitter.finish()
+        return lines
+    }
+
+    func testSplitterKeepsEmptyLines() {
+        XCTAssertEqual(split("data: a\n\ndata: b\n\n"), ["data: a", "", "data: b", ""])
+    }
+
+    func testSplitterHandlesCRLF() {
+        XCTAssertEqual(split("data: a\r\n\r\ndata: b\r\n"), ["data: a", "", "data: b"])
+    }
+
+    func testSplitterCRLFSplitAcrossFeeds() {
+        // «\r» пришёл в одном куске, «\n» — в следующем.
+        var splitter = SSELineSplitter()
+        let first = "data: x\r".utf8.flatMap { splitter.feed($0) }
+        XCTAssertTrue(first.isEmpty)
+        XCTAssertEqual(splitter.feed(0x0A), ["data: x"])
+        XCTAssertTrue(splitter.finish().isEmpty)
+    }
+
+    func testSplitterMultibyteAcrossFeeds() {
+        // «данных» порезано посреди символа — строка всё равно собирается целиком.
+        let bytes = Array("data: запрос данных\n\n".utf8)
+        var splitter = SSELineSplitter()
+        var lines: [String] = []
+        for byte in bytes[..<12] { lines += splitter.feed(byte) }
+        XCTAssertTrue(lines.isEmpty)
+        for byte in bytes[12...] { lines += splitter.feed(byte) }
+        XCTAssertEqual(lines, ["data: запрос данных", ""])
+    }
+
+    func testSplitterFlushesTrailingLine() {
+        XCTAssertEqual(split("data: хвост"), ["data: хвост"])
+        XCTAssertEqual(split("data: a\nхвост"), ["data: a", "хвост"])
+    }
+
+    func testSplitterThroughParserEndToEnd() {
+        // Сквозной сценарий P0: байты ответа → делитель → парсер → текст.
+        let stream = "data: {\"choices\":[{\"delta\":{\"content\":\"При\"}}]}\n\n"
+            + "data: {\"choices\":[{\"delta\":{\"content\":\"вет\"}}]}\n\n"
+            + "data: [DONE]\n\n"
+        var splitter = SSELineSplitter()
+        var parser = ChatStreamParser(.openAI)
+        for byte in stream.utf8 {
+            for line in splitter.feed(byte) { parser.feed(line: line) }
+        }
+        for line in splitter.finish() { parser.feed(line: line) }
+        XCTAssertEqual(parser.content, "Привет")
+        XCTAssertTrue(parser.finished)
+    }
+
     // MARK: - Общее
 
     func testCarriageReturnStripped() {

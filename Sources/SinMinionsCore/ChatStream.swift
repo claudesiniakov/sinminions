@@ -1,5 +1,38 @@
 import Foundation
 
+/// Копит байты потока и отдаёт полные строки, включая пустые.
+///
+/// `URLSession.AsyncBytes.lines` пустые строки не отдаёт, а события SSE разделяются
+/// именно пустой строкой — без этого делителя события не спускаются вовсе.
+/// `\r` перед `\n` (и разрезанный между кусками) обрезается; незавершённая строка
+/// выходит из finish().
+public struct SSELineSplitter {
+    private var pending = Data()
+
+    public init() {}
+
+    /// Очередной байт потока; возвращает строку, если байт закрыл переводом строки.
+    public mutating func feed(_ byte: UInt8) -> [String] {
+        if byte == 0x0A {
+            var line = pending
+            pending.removeAll(keepingCapacity: true)
+            if line.last == 0x0D { line.removeLast() }
+            // Многобайтовый символ не может пересекать 0x0A: строка цельная.
+            return [String(decoding: line, as: UTF8.self)]
+        }
+        pending.append(byte)
+        return []
+    }
+
+    /// Конец потока: недостроенная строка без перевода строки.
+    public mutating func finish() -> [String] {
+        guard !pending.isEmpty else { return [] }
+        let line = String(decoding: pending, as: UTF8.self)
+        pending.removeAll(keepingCapacity: true)
+        return [line]
+    }
+}
+
 /// Парсер потока ответа нейросети (SSE, «text/event-stream»).
 ///
 /// Транспорт (URLSession или curl) отдаёт строки без переводов строки; парсер собирает

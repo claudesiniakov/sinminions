@@ -176,7 +176,15 @@ actor GigaChatClient {
                 let (stream, response) = try await session.bytes(for: request)
                 guard let http = response as? HTTPURLResponse else { throw LLMError.invalidResponse }
                 var body = Data()
-                for try await line in stream.lines {
+                // stream.lines пустые строки не отдаёт, а события SSE разделяются ими.
+                var splitter = SSELineSplitter()
+                for try await byte in stream {
+                    for line in splitter.feed(byte) {
+                        onLine(line)
+                        body += Data((line + "\n").utf8)
+                    }
+                }
+                for line in splitter.finish() {
                     onLine(line)
                     body += Data((line + "\n").utf8)
                 }
