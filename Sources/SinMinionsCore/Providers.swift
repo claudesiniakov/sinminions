@@ -112,9 +112,9 @@ public enum OpenAICompatibleAPI {
         ]
         if stream {
             body["stream"] = true
-            // У Gemini и GLM адрес совместимости не обещает stream_options — не рискуем;
-            // расход токенов у них, если приходит, приходит в последнем чанке сам.
-            if provider != .gemini && provider != .glm {
+            // GLM адрес совместимости не обещает stream_options — не рискуем.
+            // У Gemini он работает: официальный пример Google его включает.
+            if provider != .glm {
                 body["stream_options"] = ["include_usage": true]
             }
         } else {

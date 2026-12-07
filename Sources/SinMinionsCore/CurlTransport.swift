@@ -51,7 +51,11 @@ public enum CurlTransport {
         ]
         // В стриминговых запросах код ответа читается из заголовков: write-out в конце
         // потока бесполезен, а тело читать надо по мере поступления.
-        if includeHeaders { lines.append("include") }
+        if includeHeaders {
+            lines.append("include")
+            // stdout — пайп: без no-buffer curl копит поток целиком и отдаёт в конце.
+            lines.append("no-buffer")
+        }
         for (name, value) in (request.allHTTPHeaderFields ?? [:]).sorted(by: { $0.key < $1.key }) {
             lines.append("header = \"\(escape(name + ": " + value))\"")
         }
