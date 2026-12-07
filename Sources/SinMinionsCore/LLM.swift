@@ -61,7 +61,7 @@ public enum LLMError: LocalizedError, Equatable, Sendable {
     public var errorDescription: String? {
         switch self {
         case .noCredentials:
-            return tr("Ключ GigaChat не задан")
+            return tr("Ключ модели не задан")
         case let .http(status, detail, stage):
             if stage == .direct { return Self.describeDirect(status, detail) }
             let base: String

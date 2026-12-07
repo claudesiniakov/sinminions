@@ -159,7 +159,7 @@ zsh: не удалось запустить: %@	zsh: failed to start: %@	zsh: St
 КРИТИЧЕСКИЙ	CRITICAL	KRITISCH	CRÍTICO
 КРЫШКА	BOTTLE CAP	KRONKORKEN	CHAPA
 Ключ API не подходит	The API key is not valid	Der API-Schlüssel ist ungültig	La clave API no es válida
-Ключ GigaChat не задан	GigaChat key is not set	GigaChat-Schlüssel fehlt	No se ha indicado la clave de GigaChat
+Ключ модели не задан	Model key is not set	Modell-Schlüssel fehlt	No se ha indicado la clave del modelo
 Ключ авторизации	Authorization key	Autorisierungsschlüssel	Clave de autorización
 Ключ авторизации не подходит: проверьте ключ и область доступа	The authorization key does not work: check the key and the access scope	Der Autorisierungsschlüssel passt nicht: Schlüssel und Zugriffsbereich prüfen	La clave de autorización no funciona: revise la clave y el ámbito de acceso
 Ключ — это «Authorization data» из личного кабинета GigaChat API на developers.sber.ru. Модель GigaChat-3-Ultra доступна физлицам только по бесплатному пакету. Нужной модели нет в списке — выберите «Другая…» и введите идентификатор.	The key is the “Authorization data” from the GigaChat API dashboard at developers.sber.ru. GigaChat-3-Ultra is available to individuals only on the free package. Model not listed? Choose “Other…” and enter its ID.	Der Schlüssel sind die „Authorization data“ aus dem GigaChat-API-Konto auf developers.sber.ru. GigaChat-3-Ultra steht Privatpersonen nur im kostenlosen Paket zur Verfügung. Modell nicht in der Liste? Wählen Sie „Andere…“ und geben Sie die Kennung ein.	La clave es «Authorization data» del panel de GigaChat API en developers.sber.ru. GigaChat-3-Ultra solo está disponible para particulares con el paquete gratuito. ¿No está el modelo? Elija «Otro…» e introduzca el identificador.

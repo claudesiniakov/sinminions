@@ -46,8 +46,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.attachAnalytics(usage: usage)
         controller.attachChat(
             send: { [weak self] messages in
-                guard let self, let connection = self.prefs.connections.active,
-                      let key = Keychain.read(connection.keyAccount) else { throw LLMError.noCredentials }
+                guard let self, let connection = self.prefs.connections.active else { throw LLMError.noCredentials }
+                // «Не пустили» нельзя показывать как «нет ключа»: ключ есть, отказ —
+                // от Связки ключей; KeychainError сам несёт понятный текст.
+                let stored = Keychain.readChecked(connection.keyAccount)
+                guard let key = stored.value else {
+                    throw stored.status == errSecItemNotFound
+                        ? LLMError.noCredentials
+                        : KeychainError(status: stored.status)
+                }
                 let reply = try await self.llm.send(messages, connection: connection, key: key)
                 self.usage.record(provider: connection.provider, model: connection.model, usage: reply.usage)
                 return reply.text
