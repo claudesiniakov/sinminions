@@ -17,6 +17,11 @@ public struct TokenUsage: Equatable, Sendable {
     public static func parse(_ data: Data) -> TokenUsage? {
         guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
               let usage = json["usage"] as? [String: Any] else { return nil }
+        return parse(usage)
+    }
+
+    /// Сам словарь `usage`: стрим отдаёт его уже вырезанным из чанка.
+    public static func parse(_ usage: [String: Any]) -> TokenUsage? {
         func int(_ key: String) -> Int? { (usage[key] as? NSNumber)?.intValue }
         if let input = int("input_tokens") ?? int("prompt_tokens") {
             let cached = (int("cache_read_input_tokens") ?? 0) + (int("cache_creation_input_tokens") ?? 0)
