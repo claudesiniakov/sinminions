@@ -178,6 +178,12 @@ final class CompanionController: NSObject {
             self, selector: #selector(appDeactivated),
             name: NSWorkspace.didDeactivateApplicationNotification, object: nil
         )
+        // «Уменьшение движения» переключили: пересобираем вид — декоративные
+        // анимации включаются и отключаются вместе с настройкой. У свойства нет
+        // уведомления, только KVO.
+        NSWorkspace.shared.addObserver(
+            self, forKeyPath: "accessibilityDisplayShouldReduceMotion", options: [], context: nil
+        )
 
         panel.orderFrontRegardless()
         pomodoro.neighboringFrames = { [weak self] in self?.console.windowFrames ?? [] }
@@ -1299,6 +1305,19 @@ final class CompanionController: NSObject {
 
     @objc private func systemDidWake() {
         announce(.wake)
+    }
+
+    /// «Уменьшение движения» переключили: арты строятся один раз, поэтому
+    /// вид пересобирается целиком — анимации перечитают настройку.
+    override func observeValue(
+        forKeyPath keyPath: String?, of object: Any?, change: [NSKeyValueChangeKey: Any]?,
+        context: UnsafeMutableRawPointer?
+    ) {
+        guard keyPath == "accessibilityDisplayShouldReduceMotion" else {
+            super.observeValue(forKeyPath: keyPath, of: object, change: change, context: context)
+            return
+        }
+        rebuildView()
     }
 
     @objc private func screenWentAway() {

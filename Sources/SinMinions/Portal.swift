@@ -75,14 +75,16 @@ final class PortalWindow {
         holder.add(grow, forKey: "open")
         holder.add(fade, forKey: "openFade")
 
-        // Мерцание края, пока портал открыт.
-        let shimmer = CABasicAnimation(keyPath: "shadowRadius")
-        shimmer.fromValue = 7
-        shimmer.toValue = 14
-        shimmer.duration = 0.6
-        shimmer.autoreverses = true
-        shimmer.repeatCount = .infinity
-        ring.add(shimmer, forKey: "shimmer")
+        // Мерцание края, пока портал открыт (в «Уменьшении движения» — без пульсации).
+        if !Motion.reduceAmbient {
+            let shimmer = CABasicAnimation(keyPath: "shadowRadius")
+            shimmer.fromValue = 7
+            shimmer.toValue = 14
+            shimmer.duration = 0.6
+            shimmer.autoreverses = true
+            shimmer.repeatCount = .infinity
+            ring.add(shimmer, forKey: "shimmer")
+        }
     }
 
     func close(duration: Double) {

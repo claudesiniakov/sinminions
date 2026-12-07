@@ -181,6 +181,8 @@ final class GhostArt {
         root.addSublayer(eyes)
         if coffee { addCup() }
         for layer in flickerLayers {
+            // «Уменьшение движения»: мерцание отключено, слои статичны.
+            guard !Motion.reduceAmbient else { continue }
             let flicker = CAKeyframeAnimation(keyPath: "opacity")
             flicker.values = [1, 1, 0.55, 0.95, 0.8, 1, 1]
             flicker.keyTimes = [0, 0.47, 0.48, 0.5, 0.83, 0.84, 1]
@@ -393,7 +395,10 @@ final class GhostArt {
         travel.toValue = -40 * scale
         travel.duration = 3.6
         travel.repeatCount = .infinity
-        beam.add(travel, forKey: "beam")
+        // «Уменьшение движения»: луч стоит на месте.
+        if !Motion.reduceAmbient {
+            beam.add(travel, forKey: "beam")
+        }
         clip.addSublayer(beam)
         root.addSublayer(clip)
         flickerLayers = [ghosting, body, clip]
@@ -424,6 +429,9 @@ final class GhostArt {
     // MARK: - Радиация
 
     private func buildRadiation() {
+        // «Уменьшение движения»: кольца и искры не анимируются и остаются невидимыми
+        // (их базовая прозрачность — ноль).
+        let ambient = !Motion.reduceAmbient
         // Два кольца-импульса расходятся от призрака и гаснут; нижний слой.
         for delay in [0.0, 1.4] {
             let ring = shape(ellipse(24, 26, 23, 26), stroke: Color.green, width: 0.8, opacity: 0)
@@ -441,7 +449,9 @@ final class GhostArt {
             group.timingFunction = CAMediaTimingFunction(name: .easeOut)
             group.beginTime = CACurrentMediaTime() + delay
             group.fillMode = .backwards
-            ring.add(group, forKey: "ring")
+            if ambient {
+                ring.add(group, forKey: "ring")
+            }
             root.addSublayer(ring)
         }
         // Искры поднимаются от подола.
@@ -460,7 +470,9 @@ final class GhostArt {
             group.repeatCount = .infinity
             group.beginTime = CACurrentMediaTime() + Double(index) * 0.8
             group.fillMode = .backwards
-            spark.add(group, forKey: "spark")
+            if ambient {
+                spark.add(group, forKey: "spark")
+            }
             root.addSublayer(spark)
         }
 
