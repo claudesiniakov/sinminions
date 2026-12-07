@@ -378,7 +378,8 @@ final class ConsoleController: NSObject, NSWindowDelegate {
         guard isOpen, code == 53 else { return false }
         // Esc при ожидающем ответе прерывает запрос и оставляет терминал открытым:
         // терять весь журнал ради отмены не нужно. Второе Esc закрывает.
-        if model.chat.isSending {
+        // В режиме zsh запрос чата не виден — Esc ведёт себя как раньше.
+        if model.screen == .chat, model.chat.isSending {
             model.chat.cancel()
             return true
         }

@@ -171,15 +171,19 @@ private struct GeneralSettings: View {
                     .help(tr("Чат останется открытым, когда вы переключитесь в другое приложение"))
                 Toggle(tr("Помнить режим «кофе» после перезапуска"), isOn: $prefs.coffeeKeep)
                     .help(tr("Ноутбук не будет засыпать, пока режим кофе не выключат вручную (буква E или /coffee)"))
-                Toggle(tr("Запускать при входе в систему"), isOn: $launchAtLogin)
-                    .onChange(of: launchAtLogin) { _, enabled in
+                Toggle(tr("Запускать при входе в систему"), isOn: Binding(
+                    get: { launchAtLogin },
+                    set: { enabled in
                         do {
                             if enabled { try LoginItem.enable() } else { try LoginItem.disable() }
+                            launchAtLogin = enabled
                             loginError = nil
                         } catch {
+                            // Состояние не меняем: переключатель пружиной вернётся назад.
                             loginError = error.localizedDescription
                         }
                     }
+                ))
                 if let loginError {
                     Text(loginError).font(.footnote).foregroundStyle(.red)
                 }

@@ -441,7 +441,9 @@ struct ChatScreen: View {
                 }
                 .font(.system(size: model.chatFont.pointSize, design: .monospaced))
                 .foregroundStyle(Term.green)
-                Text(tr("ENTER ОТПРАВИТЬ · /HELP · ESC ЗАКРЫТЬ"))
+                Text(chat.isSending
+                     ? tr("ENTER ОТПРАВИТЬ · /HELP · ESC ПРЕРВАТЬ")
+                     : tr("ENTER ОТПРАВИТЬ · /HELP · ESC ЗАКРЫТЬ"))
                     .foregroundStyle(Term.dim)
             }
             .font(Term.small)

@@ -273,9 +273,10 @@ final class CompanionController: NSObject {
     }
 
     /// Вышла новая версия: говорим об этом в пузыре, установка — из меню.
-    /// В пузырь идёт выжимка заметок к релизу: пункты списка через « · », до 280 знаков.
+    /// В пузырь идёт выжимка заметок к релизу: пункты списка через « · », до 160 знаков,
+    /// полный текст — в настройках.
     func announceUpdate(version: String, notes: String = "") {
-        let excerpt = ReleaseNotes.excerpt(ReleaseNotes.plain(from: notes))
+        let excerpt = ReleaseNotes.excerpt(ReleaseNotes.plain(from: notes), limit: 160)
         if !excerpt.isEmpty {
             showHint(trf("Вышла версия %@. Что нового: %@. Обновить можно из меню", version, excerpt), seconds: 14)
         } else {

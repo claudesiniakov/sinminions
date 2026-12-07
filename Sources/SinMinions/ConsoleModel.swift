@@ -55,6 +55,9 @@ final class ChatSession {
     @ObservationIgnored private var generation = 0
     /// Реплика, которая сейчас растёт из потокового ответа.
     @ObservationIgnored private var pendingID: UUID?
+    /// Момент последней перерисовки растущей реплики: текст копим на каждый кусок,
+    /// а переразметку журнала (revision) — не чаще 8 раз в секунду.
+    @ObservationIgnored private var lastDeltaRender = Date.distantPast
 
     func submit() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -115,9 +118,15 @@ final class ChatSession {
         guard gen == generation, isSending, !piece.isEmpty else { return }
         if let index = entries.lastIndex(where: { $0.id == id }) {
             entries[index].text += piece
-            revision += 1
+            // Кэш журнала ключуется по revision: без троттлинга он пересобирался бы
+            // целиком на каждый кусок потока.
+            if Date().timeIntervalSince(lastDeltaRender) >= 0.12 {
+                revision += 1
+                lastDeltaRender = Date()
+            }
         } else {
             pendingID = id
+            lastDeltaRender = Date()
             append(ChatEntry(kind: .assistant, text: piece, speaker: who, id: id))
         }
     }
