@@ -43,7 +43,7 @@ final class ChatSession {
     /// История отправленного: стрелки ↑/↓ листают её в строке ввода.
     private var inputHistory = InputHistory()
 
-    @ObservationIgnored var send: @MainActor ([ChatMessage]) async throws -> String = { _ in throw LLMError.noCredentials }
+    @ObservationIgnored var send: @MainActor ([ChatMessage], @escaping @Sendable (String) -> Void) async throws -> String = { _, _ in throw LLMError.noCredentials }
     @ObservationIgnored var hasCredentials: () -> Bool = { false }
     @ObservationIgnored var needCredentials: () -> Void = {}
     /// Команда со «/», набранная в чате: выполняет модель консоли.
@@ -53,6 +53,8 @@ final class ChatSession {
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Меняется при сбросе и отмене: ответ на устаревший запрос не попадает в журнал.
     @ObservationIgnored private var generation = 0
+    /// Реплика, которая сейчас растёт из потокового ответа.
+    @ObservationIgnored private var pendingID: UUID?
 
     func submit() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -77,24 +79,67 @@ final class ChatSession {
         let snapshot = history
         let mine = generation
         let who = speaker()
+        let entryID = UUID()
         task = Task { [weak self] in
             guard let self else { return }
             do {
-                let answer = try await self.send(snapshot)
+                // Куски потока приходят с рабочих тасков: на главный поток уходит через
+                // последовательную главную очередь, иначе порядок слов нарушится.
+                let answer = try await self.send(snapshot) { [weak self] piece in
+                    guard let self else { return }
+                    DispatchQueue.main.async {
+                        MainActor.assumeIsolated {
+                            self.receiveDelta(piece, id: entryID, generation: mine, who: who)
+                        }
+                    }
+                }
                 guard mine == self.generation else { return }
                 self.history.append(ChatMessage(.assistant, answer))
-                self.append(ChatEntry(kind: .assistant, text: answer, speaker: who))
+                self.finishPending(id: entryID, text: answer, who: who)
                 self.history = ChatHistory.trimmed(self.history)
             } catch {
                 guard mine == self.generation else { return }
                 // Неудавшийся вопрос из истории убираем, чтобы его можно было задать заново.
                 self.history.removeLast()
+                self.dropPending(id: entryID)
                 if !(error is CancellationError) {
                     self.append(ChatEntry(kind: .error, text: error.localizedDescription))
                 }
             }
             self.isSending = false
         }
+    }
+
+    /// Кусок потокового ответа: реплика на экране растёт по мере поступления текста.
+    private func receiveDelta(_ piece: String, id: UUID, generation gen: Int, who: String) {
+        guard gen == generation, isSending, !piece.isEmpty else { return }
+        if let index = entries.lastIndex(where: { $0.id == id }) {
+            entries[index].text += piece
+            revision += 1
+        } else {
+            pendingID = id
+            append(ChatEntry(kind: .assistant, text: piece, speaker: who, id: id))
+        }
+    }
+
+    /// Ответ пришёл целиком: финальный текст (нормализованный на сервере) заменяет собранное.
+    private func finishPending(id: UUID, text: String, who: String) {
+        if let index = entries.lastIndex(where: { $0.id == id }) {
+            entries[index].text = text
+            revision += 1
+        } else {
+            append(ChatEntry(kind: .assistant, text: text, speaker: who))
+        }
+        pendingID = nil
+    }
+
+    /// Ответ не доехал: растущую реплику убираем.
+    private func dropPending(id: UUID) {
+        if let index = entries.lastIndex(where: { $0.id == id }) {
+            entries.remove(at: index)
+            revision += 1
+        }
+        pendingID = nil
     }
 
     /// Стрелка вверх: предыдущая отправленная реплика.
@@ -144,6 +189,8 @@ final class ChatSession {
         task?.cancel()
         task = nil
         history.removeLast()
+        if let pendingID { dropPending(id: pendingID) }
+        pendingID = nil
         isSending = false
         append(ChatEntry(kind: .info, text: tr("ЗАПРОС ПРЕРВАН")))
     }
@@ -152,6 +199,7 @@ final class ChatSession {
         generation += 1
         task?.cancel()
         task = nil
+        pendingID = nil
         isSending = false
         history = [ChatMessage(.system, Self.systemPrompt(for: character))]
         entries = []

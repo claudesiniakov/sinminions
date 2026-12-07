@@ -33,12 +33,19 @@ actor GigaChatClient {
         _ = try await token(key: key, scope: scope, forceRefresh: true)
     }
 
-    func send(_ messages: [ChatMessage], key: String, scope: String, model: String) async throws -> LLMReply {
+    func send(
+        _ messages: [ChatMessage], key: String, scope: String, model: String,
+        onDelta: @escaping @Sendable (String) -> Void
+    ) async throws -> LLMReply {
         var refreshed = false
         while true {
             let token = try await token(key: key, scope: scope, forceRefresh: refreshed)
-            let request = GigaChatAPI.chatRequest(token: token.value, model: model, messages: ChatHistory.trimmed(messages))
-            let (data, status) = try await perform(request)
+            let request = GigaChatAPI.chatRequest(token: token.value, model: model, messages: ChatHistory.trimmed(messages), stream: true)
+            let parser = ChatStreamParser(.openAI)
+            let (data, status) = try await performStreaming(request) { [parser] line in
+                for piece in parser.feed(line: line) { onDelta(piece) }
+            }
+            parser.finish()
             // Токен могли отозвать раньше срока: один раз получаем новый и повторяем.
             if status == 401, !refreshed {
                 refreshed = true
@@ -47,7 +54,9 @@ actor GigaChatClient {
             guard (200..<300).contains(status) else {
                 throw LLMError.http(status, GigaChatAPI.errorDetail(data), .chat)
             }
-            return LLMReply(text: try GigaChatAPI.parseChat(data), usage: TokenUsage.parse(data))
+            let text = parser.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty else { throw LLMError.emptyAnswer }
+            return LLMReply(text: text, usage: parser.usage)
         }
     }
 
@@ -124,6 +133,83 @@ actor GigaChatClient {
                     text: trf("curl: %@ (код %@)", "\(failure.message)", "\(failure.exitCode)"), canFallBack: canFallBack
                 )
             }
+        }
+    }
+
+    /// Стриминговый запрос с тем же фолбэком транспортов, что у perform().
+    /// Если куски текста уже пошли, запасной транспорт не пробуем: текст задвоился бы.
+    private func performStreaming(
+        _ request: URLRequest, onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> (Data, Int) {
+        let first: Transport = preferCurl ? .curl : .urlSession
+        let second: Transport = preferCurl ? .urlSession : .curl
+        let emitted = EmittedFlag()
+        let lineWithFlag: @Sendable (String) -> Void = { line in
+            emitted.mark()
+            onLine(line)
+        }
+        do {
+            do {
+                return try await runStreaming(request, via: first, onLine: lineWithFlag)
+            } catch let failure as TransportFailure where failure.canFallBack && !emitted.value {
+                do {
+                    let result = try await runStreaming(request, via: second, onLine: lineWithFlag)
+                    // Запоминаем рабочий транспорт: неудачную попытку больше не повторяем.
+                    preferCurl = second == .curl
+                    UserDefaults.standard.set(preferCurl, forKey: Self.preferCurlKey)
+                    return result
+                } catch let other as TransportFailure {
+                    throw TransportFailure(text: failure.text + tr("; запасной путь: ") + other.text, canFallBack: false)
+                }
+            }
+        } catch let failure as TransportFailure {
+            throw LLMError.network(failure.text)
+        }
+    }
+
+    private func runStreaming(
+        _ request: URLRequest, via transport: Transport, onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> (Data, Int) {
+        switch transport {
+        case .urlSession:
+            do {
+                let (stream, response) = try await session.bytes(for: request)
+                guard let http = response as? HTTPURLResponse else { throw LLMError.invalidResponse }
+                var body = Data()
+                for try await line in stream.lines {
+                    onLine(line)
+                    body += Data((line + "\n").utf8)
+                }
+                return (body, http.statusCode)
+            } catch let error as URLError {
+                if error.code == .cancelled { throw CancellationError() }
+                throw TransportFailure(text: Self.describe(error), canFallBack: Self.isHandshakeFailure(error))
+            }
+        case .curl:
+            do {
+                return try await CurlTransport.runStreaming(request, onLine: onLine)
+            } catch let failure as CurlTransport.Failure {
+                if Task.isCancelled { throw CancellationError() }
+                let canFallBack = failure.exitCode < 0 || CurlTransport.tlsExitCodes.contains(failure.exitCode)
+                throw TransportFailure(
+                    text: trf("curl: %@ (код %@)", "\(failure.message)", "\(failure.exitCode)"), canFallBack: canFallBack
+                )
+            }
+        }
+    }
+
+    /// Отметка «куски текста уже пошли»: изолируется замком, читается из двух тасков.
+    private final class EmittedFlag: @unchecked Sendable {
+        private let lock = NSLock()
+        private var emitted = false
+        var value: Bool {
+            lock.lock(); defer { lock.unlock() }
+            return emitted
+        }
+        func mark() {
+            lock.lock()
+            emitted = true
+            lock.unlock()
         }
     }
 

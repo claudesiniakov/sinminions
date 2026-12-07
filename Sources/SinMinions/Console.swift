@@ -376,6 +376,12 @@ final class ConsoleController: NSObject, NSWindowDelegate {
 
     private func handleKey(_ code: UInt16) -> Bool {
         guard isOpen, code == 53 else { return false }
+        // Esc при ожидающем ответе прерывает запрос и оставляет терминал открытым:
+        // терять весь журнал ради отмены не нужно. Второе Esc закрывает.
+        if model.chat.isSending {
+            model.chat.cancel()
+            return true
+        }
         onDismiss()
         return true
     }

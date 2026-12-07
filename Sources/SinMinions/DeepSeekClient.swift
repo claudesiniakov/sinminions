@@ -3,13 +3,24 @@ import SinMinionsCore
 
 /// Клиент DeepSeek: обычный HTTPS через общий транспорт (`HTTPTransport`) с системной проверкой сертификатов.
 actor DeepSeekClient {
-    func send(_ messages: [ChatMessage], key: String, model: String) async throws -> LLMReply {
-        let request = DeepSeekAPI.chatRequest(key: key, model: model, messages: ChatHistory.trimmed(messages))
-        let (data, status) = try await perform(request)
+    func send(
+        _ messages: [ChatMessage], key: String, model: String,
+        onDelta: @escaping @Sendable (String) -> Void
+    ) async throws -> LLMReply {
+        let request = DeepSeekAPI.chatRequest(
+            key: key, model: model, messages: ChatHistory.trimmed(messages), stream: true
+        )
+        let parser = ChatStreamParser(.openAI)
+        let (data, status) = try await HTTPTransport.performStreaming(request, service: "DeepSeek") { [parser] line in
+            for piece in parser.feed(line: line) { onDelta(piece) }
+        }
+        parser.finish()
         guard (200..<300).contains(status) else {
             throw LLMError.http(status, LLMResponse.errorDetail(data), .direct)
         }
-        return LLMReply(text: try LLMResponse.parseChat(data), usage: TokenUsage.parse(data))
+        let text = parser.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw LLMError.emptyAnswer }
+        return LLMReply(text: text, usage: parser.usage)
     }
 
     /// Проверка ключа: запрашивает баланс. Строка — что показать рядом с «работает».

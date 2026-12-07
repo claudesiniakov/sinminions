@@ -463,7 +463,7 @@ final class CompanionController: NSObject {
 
     /// Подключает чат терминала к клиенту нейросети.
     func attachChat(
-        send: @escaping @MainActor ([ChatMessage]) async throws -> String,
+        send: @escaping @MainActor ([ChatMessage], @escaping @Sendable (String) -> Void) async throws -> String,
         hasCredentials: @escaping () -> Bool,
         speaker: @escaping () -> String
     ) {

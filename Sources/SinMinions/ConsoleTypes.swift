@@ -214,9 +214,12 @@ struct SpecialState: Equatable {
 enum ChatEntryKind { case user, assistant, error, info }
 
 struct ChatEntry: Identifiable, Equatable {
-    let id = UUID()
     let kind: ChatEntryKind
-    let text: String
+    /// Текст меняется у растущей реплики: ответ модели идёт потоком, по кусочку.
+    var text: String
     /// Кто ответил (для реплик модели): название провайдера на момент ответа.
     var speaker: String? = nil
+    /// Свой идентификатор нужен растущим репликам: чат обновляет запись по id,
+    /// пока ответ модели идёт потоком.
+    var id: UUID = UUID()
 }

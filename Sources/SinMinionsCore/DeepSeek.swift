@@ -17,7 +17,7 @@ public enum DeepSeekAPI {
         return text.isEmpty ? nil : text
     }
 
-    public static func chatRequest(key: String, model: String, messages: [ChatMessage]) -> URLRequest {
+    public static func chatRequest(key: String, model: String, messages: [ChatMessage], stream: Bool = false) -> URLRequest {
         var request = URLRequest(url: chatURL)
         request.httpMethod = "POST"
         // Пока модель думает, сервер шлёт пустые строки, а ответ приходит целиком: ждём подольше.
@@ -25,13 +25,19 @@ public enum DeepSeekAPI {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
             "messages": messages.map { ["role": $0.role.rawValue, "content": $0.content] },
-            "stream": false,
             // Режим размышления выключен: в терминале нужны короткие быстрые ответы.
             "thinking": ["type": "disabled"],
         ]
+        if stream {
+            body["stream"] = true
+            // Расход токенов приходит последним чанком только с этой настройкой.
+            body["stream_options"] = ["include_usage": true]
+        } else {
+            body["stream"] = false
+        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         return request
     }

@@ -23,7 +23,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installMainMenu()
-        LoginItem.repairIfMoved()
+        // Старые записи автозапуска переносятся на SMAppService; после переноса путь
+        // приложения служба отслеживает сама, чинить нечего.
+        LoginItem.migrateFromLaunchAgent()
         let controller = CompanionController(prefs: prefs)
         self.controller = controller
         prefs.onChange = { [weak controller] in controller?.prefsChanged() }
@@ -45,7 +47,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         controller.attachAnalytics(usage: usage)
         controller.attachChat(
-            send: { [weak self] messages in
+            send: { [weak self] (messages: [ChatMessage], onDelta: @escaping @Sendable (String) -> Void) in
                 guard let self, let connection = self.prefs.connections.active else { throw LLMError.noCredentials }
                 // «Не пустили» нельзя показывать как «нет ключа»: ключ есть, отказ —
                 // от Связки ключей; KeychainError сам несёт понятный текст.
@@ -55,7 +57,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                         ? LLMError.noCredentials
                         : KeychainError(status: stored.status)
                 }
-                let reply = try await self.llm.send(messages, connection: connection, key: key)
+                let reply = try await self.llm.send(messages, connection: connection, key: key, onDelta: onDelta)
                 self.usage.record(provider: connection.provider, model: connection.model, usage: reply.usage)
                 return reply.text
             },

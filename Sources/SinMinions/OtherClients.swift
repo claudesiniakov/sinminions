@@ -21,6 +21,26 @@ enum HTTPTransport {
         }
     }
 
+    /// Стриминговый запрос: строки тела ответа отдаются в `onLine` по мере поступления.
+    /// Собранное тело возвращается вместе с кодом ответа — на случай ошибки сервера.
+    static func performStreaming(
+        _ request: URLRequest, service: String, onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> (Data, Int) {
+        do {
+            let (stream, response) = try await session.bytes(for: request)
+            guard let http = response as? HTTPURLResponse else { throw LLMError.invalidResponse }
+            var body = Data()
+            for try await line in stream.lines {
+                onLine(line)
+                body += Data((line + "\n").utf8)
+            }
+            return (body, http.statusCode)
+        } catch let error as URLError {
+            if error.code == .cancelled { throw CancellationError() }
+            throw LLMError.network(describe(error, service: service))
+        }
+    }
+
     private static func describe(_ error: URLError, service: String) -> String {
         let suffix = trf(" (код %@)", "\(error.code.rawValue)")
         switch error.code {
@@ -45,13 +65,26 @@ enum HTTPTransport {
 
 /// Клиент Claude: родной Messages API Anthropic.
 actor AnthropicClient {
-    func send(_ messages: [ChatMessage], key: String, model: String) async throws -> LLMReply {
-        let request = AnthropicAPI.chatRequest(key: key, model: model, messages: ChatHistory.trimmed(messages))
-        let (data, status) = try await HTTPTransport.perform(request, service: "Claude")
+    func send(
+        _ messages: [ChatMessage], key: String, model: String,
+        onDelta: @escaping @Sendable (String) -> Void
+    ) async throws -> LLMReply {
+        let request = AnthropicAPI.chatRequest(
+            key: key, model: model, messages: ChatHistory.trimmed(messages), stream: true
+        )
+        let parser = ChatStreamParser(.anthropic)
+        let (data, status) = try await HTTPTransport.performStreaming(request, service: "Claude") { [parser] line in
+            for piece in parser.feed(line: line) { onDelta(piece) }
+        }
+        parser.finish()
         guard (200..<300).contains(status) else {
             throw LLMError.http(status, LLMResponse.errorDetail(data), .direct)
         }
-        return LLMReply(text: try AnthropicAPI.parseMessage(data), usage: TokenUsage.parse(data))
+        if let message = parser.errorMessage { throw LLMError.network(message) }
+        if parser.finishReason == "refusal" { throw LLMError.refused }
+        let text = parser.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw LLMError.emptyAnswer }
+        return LLMReply(text: text, usage: parser.usage)
     }
 
     /// Проверка ключа: список моделей. Строка — что показать рядом с «работает».
@@ -70,15 +103,24 @@ actor OpenAICompatibleClient {
         self.provider = provider
     }
 
-    func send(_ messages: [ChatMessage], key: String, model: String) async throws -> LLMReply {
+    func send(
+        _ messages: [ChatMessage], key: String, model: String,
+        onDelta: @escaping @Sendable (String) -> Void
+    ) async throws -> LLMReply {
         guard let request = OpenAICompatibleAPI.chatRequest(
-            provider: provider, key: key, model: model, messages: ChatHistory.trimmed(messages)
+            provider: provider, key: key, model: model, messages: ChatHistory.trimmed(messages), stream: true
         ) else { throw LLMError.invalidResponse }
-        let (data, status) = try await HTTPTransport.perform(request, service: provider.title)
+        let parser = ChatStreamParser(.openAI)
+        let (data, status) = try await HTTPTransport.performStreaming(request, service: provider.title) { [parser] line in
+            for piece in parser.feed(line: line) { onDelta(piece) }
+        }
+        parser.finish()
         guard (200..<300).contains(status) else {
             throw LLMError.http(status, LLMResponse.errorDetail(data), .direct)
         }
-        return LLMReply(text: try LLMResponse.parseChat(data), usage: TokenUsage.parse(data))
+        let text = parser.content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty else { throw LLMError.emptyAnswer }
+        return LLMReply(text: text, usage: parser.usage)
     }
 
     func check(key: String) async throws -> String? {

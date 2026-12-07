@@ -181,7 +181,7 @@ public enum GigaChatAPI {
         return request
     }
 
-    public static func chatRequest(token: String, model: String, messages: [ChatMessage]) -> URLRequest {
+    public static func chatRequest(token: String, model: String, messages: [ChatMessage], stream: Bool = false) -> URLRequest {
         var request = URLRequest(url: chatURL)
         request.httpMethod = "POST"
         request.timeoutInterval = 90
@@ -190,11 +190,16 @@ public enum GigaChatAPI {
         request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
         // Без User-Agent api.giga.chat отвечает 403.
         request.setValue("SinMinions", forHTTPHeaderField: "User-Agent")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
             "messages": messages.map { ["role": $0.role.rawValue, "content": $0.content] },
-            "stream": false,
         ]
+        if stream {
+            // GigaChat шлёт usage в последнем чанке без отдельной настройки.
+            body["stream"] = true
+        } else {
+            body["stream"] = false
+        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         return request
     }

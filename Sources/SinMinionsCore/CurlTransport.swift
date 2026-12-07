@@ -38,7 +38,7 @@ public enum CurlTransport {
         return result
     }
 
-    public static func config(for request: URLRequest, caFile: String) -> String {
+    public static func config(for request: URLRequest, caFile: String, includeHeaders: Bool = false) -> String {
         var lines = [
             "silent",
             "show-error",
@@ -49,6 +49,9 @@ public enum CurlTransport {
             "url = \"\(escape(request.url?.absoluteString ?? ""))\"",
             "request = \"\(escape(request.httpMethod ?? "GET"))\"",
         ]
+        // В стриминговых запросах код ответа читается из заголовков: write-out в конце
+        // потока бесполезен, а тело читать надо по мере поступления.
+        if includeHeaders { lines.append("include") }
         for (name, value) in (request.allHTTPHeaderFields ?? [:]).sorted(by: { $0.key < $1.key }) {
             lines.append("header = \"\(escape(name + ": " + value))\"")
         }
@@ -56,7 +59,7 @@ public enum CurlTransport {
             // data-raw, а не data: значение, начинающееся с «@», не читается как имя файла.
             lines.append("data-raw = \"\(escape(text))\"")
         }
-        lines.append("write-out = \"\\n%{http_code}\"")
+        if !includeHeaders { lines.append("write-out = \"\\n%{http_code}\"") }
         return lines.joined(separator: "\n") + "\n"
     }
 
@@ -128,6 +131,30 @@ public enum CurlTransport {
         }
     }
 
+    /// Стриминговый запрос: каждая строка тела ответа отдаётся в `onLine`, как только пришла.
+    /// Возвращает собранное тело (на случай ошибки сервера) и код ответа из заголовков.
+    public static func runStreaming(
+        _ request: URLRequest, onLine: @escaping @Sendable (String) -> Void
+    ) async throws -> (Data, Int) {
+        let file: URL
+        do {
+            file = try caFile()
+        } catch {
+            throw Failure(exitCode: -1, message: tr("не удалось подготовить сертификат: ") + error.localizedDescription)
+        }
+        let config = config(for: request, caFile: file.path, includeHeaders: true)
+        let box = ProcessBox()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                DispatchQueue.global(qos: .userInitiated).async {
+                    continuation.resume(with: Result { try executeStreaming(config: config, box: box, onLine: onLine) })
+                }
+            }
+        } onCancel: {
+            box.cancel()
+        }
+    }
+
     private static func execute(config: String, box: ProcessBox) throws -> (Data, Int) {
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
@@ -153,5 +180,70 @@ public enum CurlTransport {
         }
         guard let parsed = parse(data) else { throw Failure(exitCode: -2, message: tr("неожиданный вывод curl")) }
         return (parsed.body, parsed.status)
+    }
+
+    private static func executeStreaming(
+        config: String, box: ProcessBox, onLine: @escaping @Sendable (String) -> Void
+    ) throws -> (Data, Int) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/curl")
+        process.arguments = Self.arguments
+        let input = Pipe(), output = Pipe(), errors = Pipe()
+        process.standardInput = input
+        process.standardOutput = output
+        process.standardError = errors
+        do {
+            try process.run()
+        } catch {
+            throw Failure(exitCode: -1, message: tr("curl не запустился: ") + error.localizedDescription)
+        }
+        box.set(process)
+        try? input.fileHandleForWriting.write(contentsOf: Data(config.utf8))
+        try? input.fileHandleForWriting.close()
+
+        // Читаем вывод блоками до конца потока: тело ответа отдаём построчно по мере
+        // поступления, собранное тело возвращаем для разбора ошибок сервера.
+        var body = Data()
+        var pending = Data()
+        var headersDone = false
+        var status: Int?
+        let handle = output.fileHandleForReading
+        while true {
+            let chunk = handle.readData(ofLength: 8192)
+            if chunk.isEmpty { break }
+            pending += chunk
+            while let newline = pending.firstIndex(of: 0x0A) {
+                let lineData = pending[pending.startIndex..<newline]
+                pending = Data(pending[pending.index(after: newline)...])
+                var line = String(decoding: lineData, as: UTF8.self)
+                if line.hasSuffix("\r") { line.removeLast() }
+                if !headersDone {
+                    // Первая строка — «HTTP/2 200» или «HTTP/1.1 200 OK»; пустая — конец заголовков.
+                    if status == nil, line.hasPrefix("HTTP/") {
+                        let parts = line.split(separator: " ")
+                        if let code = parts.count > 1 ? Int(parts[1]) : nil { status = code }
+                    } else if line.isEmpty {
+                        headersDone = true
+                    }
+                } else {
+                    body += lineData + Data([0x0A])
+                    onLine(line)
+                }
+            }
+        }
+        // Строка без завершающего перевода строки: отдаём, если она из тела.
+        if headersDone, !pending.isEmpty {
+            let line = String(decoding: pending, as: UTF8.self)
+            body += pending
+            onLine(line)
+        }
+        let errorText = String(data: errors.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else {
+            let line = errorText.split(separator: "\n").first.map(String.init) ?? tr("без пояснения")
+            throw Failure(exitCode: process.terminationStatus, message: line)
+        }
+        guard let status else { throw Failure(exitCode: -2, message: tr("неожиданный вывод curl")) }
+        return (body, status)
     }
 }

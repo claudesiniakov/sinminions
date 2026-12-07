@@ -17,7 +17,7 @@ public enum AnthropicAPI {
 
     /// Системное сообщение идёт отдельным полем `system`, остальные — в `messages`.
     /// Температуру и другие параметры выборки не передаём: новые модели их не принимают.
-    public static func chatRequest(key: String, model: String, messages: [ChatMessage]) -> URLRequest {
+    public static func chatRequest(key: String, model: String, messages: [ChatMessage], stream: Bool = false) -> URLRequest {
         var request = URLRequest(url: messagesURL)
         request.httpMethod = "POST"
         request.timeoutInterval = 180
@@ -30,6 +30,7 @@ public enum AnthropicAPI {
             "messages": messages.filter { $0.role != .system }.map { ["role": $0.role.rawValue, "content": $0.content] },
         ]
         if !system.isEmpty { body["system"] = system }
+        if stream { body["stream"] = true }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         return request
     }
@@ -84,7 +85,7 @@ public enum OpenAICompatibleAPI {
         }
     }
 
-    public static func chatRequest(provider: LLMProvider, key: String, model: String, messages: [ChatMessage]) -> URLRequest? {
+    public static func chatRequest(provider: LLMProvider, key: String, model: String, messages: [ChatMessage], stream: Bool = false) -> URLRequest? {
         guard let endpoint = endpoints(for: provider) else { return nil }
         var request = URLRequest(url: endpoint.chat)
         request.httpMethod = "POST"
@@ -93,15 +94,24 @@ public enum OpenAICompatibleAPI {
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
-        let body: [String: Any] = [
+        var body: [String: Any] = [
             "model": model,
             // Новым моделям OpenAI вместо system положено developer.
             "messages": messages.map { message -> [String: String] in
                 let role = (provider == .gpt && message.role == .system) ? "developer" : message.role.rawValue
                 return ["role": role, "content": message.content]
             },
-            "stream": false,
         ]
+        if stream {
+            body["stream"] = true
+            // У Gemini адрес совместимости не обещает stream_options — не рискуем;
+            // расход токенов у него в стриме не приходит, показываем без него.
+            if provider != .gemini {
+                body["stream_options"] = ["include_usage": true]
+            }
+        } else {
+            body["stream"] = false
+        }
         request.httpBody = try? JSONSerialization.data(withJSONObject: body)
         return request
     }

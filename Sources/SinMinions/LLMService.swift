@@ -10,20 +10,23 @@ final class LLMService: Sendable {
     private let grok = OpenAICompatibleClient(provider: .grok)
     private let gemini = OpenAICompatibleClient(provider: .gemini)
 
-    func send(_ messages: [ChatMessage], connection: LLMConnection, key: String) async throws -> LLMReply {
+    func send(
+        _ messages: [ChatMessage], connection: LLMConnection, key: String,
+        onDelta: @escaping @Sendable (String) -> Void
+    ) async throws -> LLMReply {
         switch connection.provider {
         case .gigachat:
-            return try await gigaChat.send(messages, key: key, scope: connection.scope, model: connection.model)
+            return try await gigaChat.send(messages, key: key, scope: connection.scope, model: connection.model, onDelta: onDelta)
         case .deepseek:
-            return try await deepSeek.send(messages, key: key, model: connection.model)
+            return try await deepSeek.send(messages, key: key, model: connection.model, onDelta: onDelta)
         case .claude:
-            return try await anthropic.send(messages, key: key, model: connection.model)
+            return try await anthropic.send(messages, key: key, model: connection.model, onDelta: onDelta)
         case .gpt:
-            return try await gpt.send(messages, key: key, model: connection.model)
+            return try await gpt.send(messages, key: key, model: connection.model, onDelta: onDelta)
         case .grok:
-            return try await grok.send(messages, key: key, model: connection.model)
+            return try await grok.send(messages, key: key, model: connection.model, onDelta: onDelta)
         case .gemini:
-            return try await gemini.send(messages, key: key, model: connection.model)
+            return try await gemini.send(messages, key: key, model: connection.model, onDelta: onDelta)
         }
     }
 
