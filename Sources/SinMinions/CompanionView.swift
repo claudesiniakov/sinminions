@@ -154,6 +154,15 @@ final class CompanionView: NSView {
     /// Парение призрака: медленный дрейф с лёгким наклоном и мерцанием, цикл 5 с; во сне — тише и тусклее.
     /// Вместе с ним пульсирует свечение (цикл 3 с).
     func startFloating() {
+        // «Уменьшение движения»: персонаж статичен, но «z z z» во сне остаётся видимым.
+        if Motion.reduceAmbient {
+            moth.removeAnimation(forKey: "float")
+            body.removeAnimation(forKey: "glowRadius")
+            body.removeAnimation(forKey: "glowOpacity")
+            zzz.removeAnimation(forKey: "drift")
+            zzz.opacity = sleeping ? 0.8 : 0
+            return
+        }
         let degree = CGFloat.pi / 180
         let group = CAAnimationGroup()
         let glowRadius = CABasicAnimation(keyPath: "shadowRadius")
@@ -487,7 +496,9 @@ final class CompanionView: NSView {
         }
         pendingClick?.cancel()
         pendingClick = nil
-        if event.clickCount >= 2 {
+        // Ровно двойной: clickCount == 3 и выше должен остаться одиночной реакцией,
+        // иначе второй вызов тумблерит чат обратно.
+        if event.clickCount == 2 {
             onDoubleClick()
             return
         }
