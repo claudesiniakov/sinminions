@@ -47,6 +47,8 @@ public struct ReleaseInfo: Sendable, Equatable {
     public let archiveURL: URL
     public let archiveSize: Int64
     public let checksumURL: URL?
+    /// Офлайн-подпись архива (UpdateSignature); без неё обновление не устанавливается.
+    public let signatureURL: URL?
 }
 
 public enum ReleaseFeedError: LocalizedError, Equatable {
@@ -103,6 +105,7 @@ public enum ReleaseFeed {
         guard let page = URL(string: "https://github.com/\(owner)/\(repo)/releases/tag/\(tag)"),
               let archive = URL(string: base + archiveName), isTrustedDownload(archive) else { return nil }
         let sum = URL(string: base + archiveName + ".sha256").flatMap { isTrustedDownload($0) ? $0 : nil }
+        let signature = URL(string: base + UpdateSignature.fileName).flatMap { isTrustedDownload($0) ? $0 : nil }
         return ReleaseInfo(
             version: version,
             tag: tag,
@@ -112,7 +115,8 @@ public enum ReleaseFeed {
             pageURL: page,
             archiveURL: archive,
             archiveSize: 0,
-            checksumURL: sum
+            checksumURL: sum,
+            signatureURL: signature
         )
     }
 
@@ -143,6 +147,9 @@ public enum ReleaseFeed {
         let sum = r.assets.first { $0.name == archiveName + ".sha256" }
             .flatMap { URL(string: $0.browser_download_url) }
             .flatMap { isTrustedDownload($0) ? $0 : nil }
+        let signature = r.assets.first { $0.name == UpdateSignature.fileName }
+            .flatMap { URL(string: $0.browser_download_url) }
+            .flatMap { isTrustedDownload($0) ? $0 : nil }
         return ReleaseInfo(
             version: version,
             tag: r.tag_name,
@@ -152,7 +159,8 @@ public enum ReleaseFeed {
             pageURL: page,
             archiveURL: zipURL,
             archiveSize: zip.size ?? 0,
-            checksumURL: sum
+            checksumURL: sum,
+            signatureURL: signature
         )
     }
 

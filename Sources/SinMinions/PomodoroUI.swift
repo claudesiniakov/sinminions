@@ -103,6 +103,7 @@ final class PomodoroSession {
         let timer = Timer(timeInterval: 0.5, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { _ = self?.tick() }
         }
+        timer.tolerance = 0.1
         RunLoop.main.add(timer, forMode: .common)
         self.timer = timer
     }
@@ -400,6 +401,88 @@ final class PomodoroJournalPanel: NSPanel, NSWindowDelegate {
     }
 }
 
+/// Список журнала отдельным видом: часы в заголовке тикают дважды в секунду, а список
+/// зависит только от записей и не должен пересобираться на каждый тик.
+private struct PomodoroJournalEntries: View {
+    let session: PomodoroSession
+
+    private var palette: TermPalette { TermPalette(theme: session.prefs.character) }
+    private var accent: Color { palette.accent }
+    private var dim: Color { palette.dim }
+
+    @MainActor private static var dayFormatters: [String: DateFormatter] = [:]
+
+    private func dayTitle(_ day: Date) -> String {
+        let identifier: String
+        switch L10n.current {
+        case .en: identifier = "en_US"
+        case .de: identifier = "de_DE"
+        case .es: identifier = "es_ES"
+        default: identifier = "ru_RU"
+        }
+        let formatter = Self.dayFormatters[identifier] ?? {
+            let formatter = DateFormatter()
+            formatter.locale = Locale(identifier: identifier)
+            formatter.dateFormat = "d MMMM"
+            Self.dayFormatters[identifier] = formatter
+            return formatter
+        }()
+        return "// " + formatter.string(from: day).uppercased()
+    }
+
+    private func duration(_ seconds: Int) -> String {
+        String(format: "%d:%02d", seconds / 60, seconds % 60)
+    }
+
+    private func button(title: String, action: @escaping () -> Void) -> some View {
+        TermTextButton(title: title, color: accent, disabled: false, action: action)
+    }
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 7) {
+                let days = Dictionary(grouping: session.state.entries) { Calendar.current.startOfDay(for: $0.start) }
+                ForEach(days.keys.sorted(by: >), id: \.self) { day in
+                    Text(dayTitle(day))
+                        .font(palette.titleFont)
+                        .tracking(1)
+                        .foregroundStyle(dim)
+                        .padding(.top, 4)
+                    ForEach(Array((days[day] ?? []).reversed())) { entry in
+                        HStack(alignment: .firstTextBaseline, spacing: 8) {
+                            Text(entry.start.formatted(date: .omitted, time: .shortened))
+                                .foregroundStyle(dim)
+                                .monospacedDigit()
+                            Text(duration(entry.seconds))
+                                .foregroundStyle(accent)
+                                .monospacedDigit()
+                                .frame(width: 44, alignment: .leading)
+                            Text(entry.goal.isEmpty ? entry.phase.title : entry.goal)
+                                .foregroundStyle(accent)
+                            Spacer(minLength: 4)
+                            Text(entry.completed ? tr("ЗАВЕРШЁН") : tr("ДОСРОЧНО"))
+                                .foregroundStyle(dim)
+                            if entry.completed && !entry.goal.isEmpty {
+                                button(title: entry.achieved ? "[x]" : "[ ]") {
+                                    session.mark(entry.id)
+                                }
+                                .help(tr("Цель достигнута"))
+                            }
+                        }
+                        .font(palette.small)
+                    }
+                }
+                if days.isEmpty {
+                    Text(tr("Здесь появятся завершённые интервалы."))
+                        .font(palette.small)
+                        .foregroundStyle(dim)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+}
+
 private struct PomodoroJournal: View {
     let session: PomodoroSession
     var focusGoal: Bool
@@ -421,24 +504,6 @@ private struct PomodoroJournal: View {
     private var palette: TermPalette { TermPalette(theme: session.prefs.character) }
     private var accent: Color { palette.accent }
     private var dim: Color { palette.dim }
-
-    private func dayTitle(_ day: Date) -> String {
-        let identifier: String
-        switch L10n.current {
-        case .en: identifier = "en_US"
-        case .de: identifier = "de_DE"
-        case .es: identifier = "es_ES"
-        default: identifier = "ru_RU"
-        }
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: identifier)
-        formatter.dateFormat = "d MMMM"
-        return "// " + formatter.string(from: day).uppercased()
-    }
-
-    private func duration(_ seconds: Int) -> String {
-        String(format: "%d:%02d", seconds / 60, seconds % 60)
-    }
 
     private var header: some View {
         TermShell(
@@ -509,47 +574,7 @@ private struct PomodoroJournal: View {
                     ) { session.clearJournal() }
                 }
                 Rectangle().fill(palette.dark).frame(height: 1)
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 7) {
-                        let days = Dictionary(grouping: session.state.entries) { Calendar.current.startOfDay(for: $0.start) }
-                        ForEach(days.keys.sorted(by: >), id: \.self) { day in
-                            Text(dayTitle(day))
-                                .font(palette.titleFont)
-                                .tracking(1)
-                                .foregroundStyle(dim)
-                                .padding(.top, 4)
-                            ForEach(Array((days[day] ?? []).reversed())) { entry in
-                                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                                    Text(entry.start.formatted(date: .omitted, time: .shortened))
-                                        .foregroundStyle(dim)
-                                        .monospacedDigit()
-                                    Text(duration(entry.seconds))
-                                        .foregroundStyle(accent)
-                                        .monospacedDigit()
-                                        .frame(width: 44, alignment: .leading)
-                                    Text(entry.goal.isEmpty ? entry.phase.title : entry.goal)
-                                        .foregroundStyle(accent)
-                                    Spacer(minLength: 4)
-                                    Text(entry.completed ? tr("ЗАВЕРШЁН") : tr("ДОСРОЧНО"))
-                                        .foregroundStyle(dim)
-                                    if entry.completed && !entry.goal.isEmpty {
-                                        button(title: entry.achieved ? "[x]" : "[ ]") {
-                                            session.mark(entry.id)
-                                        }
-                                        .help(tr("Цель достигнута"))
-                                    }
-                                }
-                                .font(palette.small)
-                            }
-                        }
-                        if days.isEmpty {
-                            Text(tr("Здесь появятся завершённые интервалы."))
-                                .font(palette.small)
-                                .foregroundStyle(dim)
-                        }
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
+                PomodoroJournalEntries(session: session)
             }
         }
     }

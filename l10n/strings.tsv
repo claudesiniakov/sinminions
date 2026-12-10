@@ -873,3 +873,10 @@ S.P.E.C.I.A.L. у Мота и стража, ПИАР у V	S.P.E.C.I.A.L. for Mot
 [АВТО ВЫКЛ]	[AUTO OFF]	[AUTO AUS]	[AUTO NO]
 Автоматически начинать следующий этап	Start the next phase automatically	Nächste Phase automatisch starten	Empezar la siguiente fase automáticamente
 ПРИЛОЖЕНИЕ	APP	APP	APP
+Архив обновления слишком большой — установка отменена	The update archive is too large — installation cancelled	Das Update-Archiv ist zu groß – Installation abgebrochen	El archivo de actualización es demasiado grande: instalación cancelada
+Размер архива не совпал с релизом — установка отменена	The archive size does not match the release — installation cancelled	Die Archivgröße passt nicht zum Release – Installation abgebrochen	El tamaño del archivo no coincide con la versión: instalación cancelada
+Не удалось скачать контрольную сумму (HTTP %@)	Could not download the checksum (HTTP %@)	Prüfsumme konnte nicht geladen werden (HTTP %@)	No se pudo descargar la suma de verificación (HTTP %@)
+В релизе нет подписи обновления — установка отменена	The release has no update signature — installation cancelled	Das Release hat keine Update-Signatur – Installation abgebrochen	La versión no tiene firma de actualización: instalación cancelada
+Некорректная подпись обновления в релизе	Invalid update signature in the release	Ungültige Update-Signatur im Release	Firma de actualización no válida en la versión
+Подпись архива не совпала — установка отменена	The archive signature did not match — installation cancelled	Die Archivsignatur stimmt nicht – Installation abgebrochen	La firma del archivo no coincide: instalación cancelada
+Подпись архива подтверждена	Archive signature verified	Archivsignatur bestätigt	Firma del archivo verificada
