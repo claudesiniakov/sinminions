@@ -44,6 +44,8 @@ final class ShellSession {
     @ObservationIgnored private var openOutput = false
     @ObservationIgnored private var history: [String] = []
     @ObservationIgnored private var historyIndex: Int?
+    /// Недописанная команда на момент первого ↑: возвращается, когда ↓ проходит конец истории.
+    @ObservationIgnored private var historyDraft = ""
 
     static let maxLines = 1000
 
@@ -136,9 +138,18 @@ final class ShellSession {
     /// Стрелки ↑↓: история команд.
     func browseHistory(_ delta: Int) {
         guard !history.isEmpty, !isRunning else { return }
+        if historyIndex == nil {
+            guard delta < 0 else { return }
+            historyDraft = input
+        }
         let index = min(max((historyIndex ?? history.count) + delta, 0), history.count)
-        historyIndex = index
-        input = index < history.count ? history[index] : ""
+        if index < history.count {
+            historyIndex = index
+            input = history[index]
+        } else {
+            historyIndex = nil
+            input = historyDraft
+        }
     }
 
     // MARK: - Выполнение

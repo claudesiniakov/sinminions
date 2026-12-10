@@ -13,15 +13,40 @@ final class InputHistoryTests: XCTestCase {
         XCTAssertEqual(history.older(), "первый")
     }
 
-    func testNewerWalksForwardAndEndsWithNil() {
+    func testNewerWalksForwardAndEndsWithDraft() {
         var history = InputHistory()
         history.remember("первый")
         history.remember("второй")
         _ = history.older()
         _ = history.older()
         XCTAssertEqual(history.newer(), "второй")
-        XCTAssertNil(history.newer(), "после последней реплики поле очищается")
+        XCTAssertEqual(history.newer(), "", "после последней реплики — черновик (пустой)")
         XCTAssertNil(history.newer(), "дальше листать нечего")
+    }
+
+    func testDraftSurvivesBrowsing() {
+        var history = InputHistory()
+        history.remember("старое")
+        XCTAssertEqual(history.older(draft: "недописан"), "старое")
+        // Повторный ↑ на первой реплике не затирает черновик текстом из поля.
+        XCTAssertEqual(history.older(draft: "старое"), "старое")
+        XCTAssertEqual(history.newer(), "недописан")
+        XCTAssertNil(history.index)
+    }
+
+    func testDownWithoutBrowsingKeepsInput() {
+        var history = InputHistory()
+        history.remember("было")
+        XCTAssertNil(history.newer(), "↓ без листания не должен трогать поле ввода")
+    }
+
+    func testRememberDropsDraft() {
+        var history = InputHistory()
+        history.remember("раз")
+        _ = history.older(draft: "черновик")
+        history.remember("два")
+        XCTAssertEqual(history.draft, "")
+        XCTAssertNil(history.index)
     }
 
     func testRememberResetsBrowsing() {

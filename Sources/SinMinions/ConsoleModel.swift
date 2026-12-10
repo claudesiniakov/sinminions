@@ -58,6 +58,10 @@ final class ChatSession {
     /// Момент последней перерисовки растущей реплики: текст копим на каждый кусок,
     /// а переразметку журнала (revision) — не чаще 8 раз в секунду.
     @ObservationIgnored private var lastDeltaRender = Date.distantPast
+    /// Куски потока, ещё не перенесённые в журнал. `entries` наблюдается видом терминала:
+    /// правка на каждый кусок пересобирала бы его тело, поэтому переносим пачкой.
+    @ObservationIgnored private var bufferedDelta = ""
+    @ObservationIgnored private var flushScheduled = false
 
     func submit() {
         let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -116,13 +120,19 @@ final class ChatSession {
     /// Кусок потокового ответа: реплика на экране растёт по мере поступления текста.
     private func receiveDelta(_ piece: String, id: UUID, generation gen: Int, who: String) {
         guard gen == generation, isSending, !piece.isEmpty else { return }
-        if let index = entries.lastIndex(where: { $0.id == id }) {
-            entries[index].text += piece
-            // Кэш журнала ключуется по revision: без троттлинга он пересобирался бы
-            // целиком на каждый кусок потока.
+        if entries.contains(where: { $0.id == id }) {
+            bufferedDelta += piece
             if Date().timeIntervalSince(lastDeltaRender) >= 0.12 {
-                revision += 1
-                lastDeltaRender = Date()
+                flushDelta(id: id)
+            } else if !flushScheduled {
+                // Хвост потока не должен ждать следующего куска: дописываем по таймеру.
+                flushScheduled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, self.flushScheduled, gen == self.generation else { return }
+                        self.flushDelta(id: id)
+                    }
+                }
             }
         } else {
             pendingID = id
@@ -131,8 +141,25 @@ final class ChatSession {
         }
     }
 
+    /// Накопленные куски — в журнал одной правкой; кэш журнала ключуется по revision.
+    private func flushDelta(id: UUID) {
+        flushScheduled = false
+        lastDeltaRender = Date()
+        let delta = bufferedDelta
+        bufferedDelta = ""
+        guard !delta.isEmpty, let index = entries.lastIndex(where: { $0.id == id }) else { return }
+        entries[index].text += delta
+        revision += 1
+    }
+
+    private func discardBufferedDelta() {
+        bufferedDelta = ""
+        flushScheduled = false
+    }
+
     /// Ответ пришёл целиком: финальный текст (нормализованный на сервере) заменяет собранное.
     private func finishPending(id: UUID, text: String, who: String) {
+        discardBufferedDelta()
         if let index = entries.lastIndex(where: { $0.id == id }) {
             entries[index].text = text
             revision += 1
@@ -144,6 +171,7 @@ final class ChatSession {
 
     /// Ответ не доехал: растущую реплику убираем.
     private func dropPending(id: UUID) {
+        discardBufferedDelta()
         if let index = entries.lastIndex(where: { $0.id == id }) {
             entries.remove(at: index)
             revision += 1
@@ -153,12 +181,12 @@ final class ChatSession {
 
     /// Стрелка вверх: предыдущая отправленная реплика.
     func historyUp() {
-        if let line = inputHistory.older() { input = line }
+        if let line = inputHistory.older(draft: input) { input = line }
     }
 
-    /// Стрелка вниз: следующая реплика, в конце — пустая строка.
+    /// Стрелка вниз: следующая реплика, в конце — недописанный текст, бывший в поле до ↑.
     func historyDown() {
-        input = inputHistory.newer() ?? ""
+        if let line = inputHistory.newer() { input = line }
     }
 
     func addInfo(_ text: String) {
@@ -209,6 +237,7 @@ final class ChatSession {
         task?.cancel()
         task = nil
         pendingID = nil
+        discardBufferedDelta()
         isSending = false
         history = [ChatMessage(.system, Self.systemPrompt(for: character))]
         entries = []

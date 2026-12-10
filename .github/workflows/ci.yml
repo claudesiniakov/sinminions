@@ -61,40 +61,7 @@ jobs:
         continue-on-error: true
         run: SINMINIONS_LIVE_TLS=1 swift test --filter LiveTLSTests 2>&1 | tee live-tls.log
 
-      # Постоянный самоподписанный сертификат: подпись всех сборок одинакова для системы,
-      # поэтому разрешение «Универсальный доступ» не сбрасывается при обновлении.
-      # В pull_request секретов нет и подпись ad-hoc — ключ рядом с кодом из форка не появляется.
-      - name: Signing certificate
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        env:
-          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: |
-          if [ -z "$SIGNING_P12" ]; then
-            echo "Сертификата нет — подпись ad-hoc"
-            exit 0
-          fi
-          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
-          KEYCHAIN_PASSWORD="$(uuidgen)"
-          echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
-          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security set-keychain-settings -lut 300 "$KEYCHAIN"
-          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
-          security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$SIGNING_PASSWORD" -T /usr/bin/codesign
-          rm "$RUNNER_TEMP/signing.p12"
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
-          keychains=()
-          while IFS= read -r entry; do
-            if [[ "$entry" =~ \"(.*)\" ]]; then
-              keychains+=("${BASH_REMATCH[1]}")
-            fi
-          done < <(security list-keychains -d user)
-          security list-keychains -d user -s "$KEYCHAIN" "${keychains[@]}"
-          HASH="$(security find-certificate -c "SinMinions Signing" -Z "$KEYCHAIN" | awk '/SHA-1/ {print $NF}')"
-          test -n "$HASH"
-          echo "SIGN_IDENTITY=$HASH" >> "$GITHUB_ENV"
-          echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
-
+      # Сборка всегда подписывается ad-hoc: сертификат есть только у job release.
       - name: Package SinMinions.app
         run: ./scripts/build-app.sh
 
@@ -143,14 +110,6 @@ jobs:
             sleep 5
             for f in ~/Library/Logs/DiagnosticReports/SinMinions*; do [ -f "$f" ] && head -120 "$f"; done
             exit 1
-          fi
-
-      # Ключница подписи больше не нужна: удаляем её в любом исходе job.
-      - name: Drop signing keychain
-        if: always()
-        run: |
-          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
-            security delete-keychain "$SIGNING_KEYCHAIN" 2>/dev/null || true
           fi
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -208,17 +167,18 @@ jobs:
           brew install actionlint
           actionlint .github/workflows/*.yml
 
-  # Публикация отделена от сборки: право записи в репозиторий есть только здесь,
-  # и только для тега, который стоит на main и совпадает с версией в собранном архиве.
+  # Публикация отделена от сборки: сертификат подписи и право записи в репозиторий есть только
+  # здесь — в окружении release (только теги v*, ручное подтверждение), и только для тега,
+  # который стоит на main и совпадает с версией в собранном архиве.
+  # Релиз создаётся черновиком: приложение его не видит, пока scripts/sign-release.sh не добавит
+  # офлайн-подпись (UpdateSignature) и не опубликует его.
   release:
     needs: build
     if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: macos-26
+    timeout-minutes: 20
     permissions:
       contents: write
-    # Позволяет включить ручное подтверждение релиза в настройках репозитория,
-    # не меняя workflow. Если правило не задано, шаг не блокируется.
     environment: release
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -248,23 +208,74 @@ jobs:
       - name: Версия в архиве совпадает с тегом
         run: |
           set -euo pipefail
+          (cd artifact && shasum -a 256 -c SinMinions.zip.sha256)
           EXPECTED="${GITHUB_REF_NAME#v}"
           unzip -p artifact/SinMinions.zip SinMinions.app/Contents/Info.plist > "$RUNNER_TEMP/Info.plist"
-          ACTUAL="$(python3 -c 'import plistlib,sys; print(plistlib.load(open(sys.argv[1],"rb"))["CFBundleShortVersionString"])' "$RUNNER_TEMP/Info.plist")"
+          ACTUAL="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$RUNNER_TEMP/Info.plist")"
           if [ "$ACTUAL" != "$EXPECTED" ]; then
             echo "::error::В сборке версия $ACTUAL, а тег $GITHUB_REF_NAME"
             exit 1
           fi
-          (cd artifact && sha256sum -c SinMinions.zip.sha256)
+
+      # Постоянный самоподписанный сертификат: подпись всех сборок одинакова для системы,
+      # поэтому разрешение «Универсальный доступ» не сбрасывается при обновлении.
+      - name: Signing certificate
+        env:
+          SIGNING_P12: ${{ secrets.SIGNING_P12 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$SIGNING_P12" ]; then
+            echo "::error::В окружении release нет сертификата подписи (SIGNING_P12)"
+            exit 1
+          fi
+          KEYCHAIN="$RUNNER_TEMP/signing.keychain-db"
+          KEYCHAIN_PASSWORD="$(uuidgen)"
+          echo "SIGNING_KEYCHAIN=$KEYCHAIN" >> "$GITHUB_ENV"
+          echo "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 300 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/signing.p12" -k "$KEYCHAIN" -P "$SIGNING_PASSWORD" -T /usr/bin/codesign
+          rm "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN" > /dev/null
+          keychains=()
+          while IFS= read -r entry; do
+            if [[ "$entry" =~ \"(.*)\" ]]; then
+              keychains+=("${BASH_REMATCH[1]}")
+            fi
+          done < <(security list-keychains -d user)
+          security list-keychains -d user -s "$KEYCHAIN" "${keychains[@]}"
+          HASH="$(security find-certificate -c "SinMinions Signing" -Z "$KEYCHAIN" | awk '/SHA-1/ {print $NF}')"
+          test -n "$HASH"
+          echo "SIGN_IDENTITY=$HASH" >> "$GITHUB_ENV"
+
+      - name: Подпись сертификатом
+        run: |
+          set -euo pipefail
+          mkdir -p build
+          ditto -x -k artifact/SinMinions.zip build
+          REQUIRE_IDENTITY=1 ./scripts/sign-app.sh build/SinMinions.app
+          ditto -c -k --keepParent build/SinMinions.app artifact/SinMinions.zip
+          (cd artifact && shasum -a 256 SinMinions.zip > SinMinions.zip.sha256)
+
+      - name: Drop signing keychain
+        if: always()
+        run: |
+          if [ -n "${SIGNING_KEYCHAIN:-}" ]; then
+            security delete-keychain "$SIGNING_KEYCHAIN" 2>/dev/null || true
+          fi
 
       - name: Release notes from tag message
         run: |
           git fetch --force origin "refs/tags/${GITHUB_REF_NAME}:refs/tags/${GITHUB_REF_NAME}"
-          git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" | sed '/-----BEGIN PGP/,$d' > artifact/RELEASE_NOTES.md
+          git tag -l --format='%(contents)' "${GITHUB_REF_NAME}" \
+            | sed -e '/-----BEGIN PGP/,$d' -e '/-----BEGIN SSH SIGNATURE/,$d' > artifact/RELEASE_NOTES.md
           cat artifact/RELEASE_NOTES.md
 
       # Публикация штатным gh, без сторонних действий с правом записи в репозиторий.
-      - name: Release
+      # Черновик: без офлайн-подписи релиз не должен попасть к установленным приложениям.
+      - name: Draft release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -272,18 +283,24 @@ jobs:
           TAG="${GITHUB_REF_NAME}"
           NOTES="artifact/RELEASE_NOTES.md"
           # Повторный прогон и ответы GitHub 5xx не должны оставлять тег без релиза:
-          # если релиз уже есть — доливаем файлы и обновляем заметки, иначе создаём.
+          # если релиз уже есть — доливаем файлы, обновляем заметки и возвращаем в черновики
+          # (новый архив требует новой офлайн-подписи), иначе создаём черновик.
           for attempt in 1 2 3; do
             if gh release view "$TAG" > /dev/null 2>&1; then
               gh release upload "$TAG" artifact/SinMinions.zip artifact/SinMinions.zip.sha256 --clobber
-              # Если релиз остался черновиком с прошлой попытки — публикуем его здесь же.
-              gh release edit "$TAG" --draft=false --title "$TAG" --notes-file "$NOTES"
+              gh release edit "$TAG" --draft=true --title "$TAG" --notes-file "$NOTES"
             else
               gh release create "$TAG" artifact/SinMinions.zip artifact/SinMinions.zip.sha256 \
-                --verify-tag --title "$TAG" --notes-file "$NOTES"
-            fi && exit 0
+                --draft --verify-tag --title "$TAG" --notes-file "$NOTES"
+            fi && break
             echo "::warning::GitHub не ответил на публикацию, попытка $attempt из 3" >&2
+            if [ "$attempt" = 3 ]; then
+              echo "::error::Не удалось создать черновик релиза $TAG"
+              exit 1
+            fi
             sleep 30
           done
-          echo "::error::Не удалось опубликовать релиз $TAG"
-          exit 1
+          {
+            echo "### Черновик $TAG готов"
+            echo "Опубликуйте его офлайн-подписью: \`scripts/sign-release.sh $TAG\`"
+          } >> "$GITHUB_STEP_SUMMARY"

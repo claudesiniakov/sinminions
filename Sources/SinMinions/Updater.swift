@@ -253,11 +253,23 @@ final class Updater {
             }
             guard code == 200 else { throw UpdateError(trf("Не удалось скачать обновление (HTTP %@)", "\(code)")) }
             state = .downloading(release, 100)
+            let size = (try? FileManager.default.attributesOfItem(atPath: archive.path)[.size] as? Int64) ?? 0
+            guard size <= UpdateSignature.maxArchiveBytes else {
+                throw UpdateError(tr("Архив обновления слишком большой — установка отменена"))
+            }
+            // Размер известен только из API; у запасного пути (страница релиза) он нулевой.
+            if release.archiveSize > 0, size != release.archiveSize {
+                throw UpdateError(tr("Размер архива не совпал с релизом — установка отменена"))
+            }
 
             guard let sumURL = release.checksumURL else {
                 throw UpdateError(tr("В релизе нет контрольной суммы — установка отменена"))
             }
-            let (sumData, _) = try await UpdateNetwork.session.data(from: sumURL)
+            let (sumData, sumResponse) = try await UpdateNetwork.session.data(from: sumURL)
+            let sumCode = (sumResponse as? HTTPURLResponse)?.statusCode ?? 0
+            guard sumCode == 200 else {
+                throw UpdateError(trf("Не удалось скачать контрольную сумму (HTTP %@)", "\(sumCode)"))
+            }
             guard let expected = UpdateVerifier.parseChecksum(String(decoding: sumData, as: UTF8.self)) else {
                 throw UpdateError(tr("Некорректная контрольная сумма в релизе"))
             }
@@ -265,6 +277,22 @@ final class Updater {
             guard actual == expected else {
                 throw UpdateError(tr("Контрольная сумма архива не совпала — установка отменена"))
             }
+
+            // Офлайн-подпись проверяется до распаковки: чужой архив не попадает даже в ditto.
+            guard let signatureURL = release.signatureURL else {
+                throw UpdateError(tr("В релизе нет подписи обновления — установка отменена"))
+            }
+            let (signatureData, signatureResponse) = try await UpdateNetwork.session.data(from: signatureURL)
+            guard (signatureResponse as? HTTPURLResponse)?.statusCode == 200,
+                  signatureData.count <= UpdateSignature.maxSignatureBytes,
+                  let signature = UpdateSignature.parse(String(decoding: signatureData, as: UTF8.self)) else {
+                throw UpdateError(tr("Некорректная подпись обновления в релизе"))
+            }
+            let signed = try await Self.background { try UpdateSignature.isValid(signature: signature, forArchiveAt: archive) }
+            guard signed else {
+                throw UpdateError(tr("Подпись архива не совпала — установка отменена"))
+            }
+            UpdateLog.write(tr("Подпись архива подтверждена"))
 
             UpdateLog.write(tr("Распаковка и проверка подписи"))
             let bundleID = Bundle.main.bundleIdentifier
@@ -296,11 +324,19 @@ final class Updater {
     nonisolated private static func download(
         _ url: URL, to destination: URL, progress: @escaping @Sendable (Double) -> Void
     ) async throws -> Int {
-        final class Box: @unchecked Sendable { var observation: NSKeyValueObservation? }
+        final class Box: @unchecked Sendable {
+            var observation: NSKeyValueObservation?
+            var tooLarge = false
+        }
         let box = Box()
+        let limit = UpdateSignature.maxArchiveBytes
         return try await withCheckedThrowingContinuation { continuation in
             let task = UpdateNetwork.session.downloadTask(with: url) { location, response, error in
                 box.observation = nil
+                if box.tooLarge {
+                    continuation.resume(throwing: UpdateError(tr("Архив обновления слишком большой — установка отменена")))
+                    return
+                }
                 if let error {
                     continuation.resume(throwing: error)
                     return
@@ -317,7 +353,12 @@ final class Updater {
                     continuation.resume(throwing: error)
                 }
             }
-            box.observation = task.progress.observe(\.fractionCompleted) { value, _ in
+            box.observation = task.progress.observe(\.fractionCompleted) { [weak task] value, _ in
+                if value.totalUnitCount > limit || value.completedUnitCount > limit {
+                    box.tooLarge = true
+                    task?.cancel()
+                    return
+                }
                 progress(value.fractionCompleted)
             }
             task.resume()

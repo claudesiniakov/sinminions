@@ -58,8 +58,12 @@ final class CompanionController: NSObject {
 
     /// Скрыт пунктом меню.
     private(set) var hiddenByUser = false
-    /// Скрыт системой: экран заблокирован или погашен.
-    private var suspendedBySystem = false
+    /// Скрыт системой: экран погашен. Отдельно от блокировки: экран просыпается
+    /// раньше, чем снимается блокировка, и за экраном входа компаньону жить незачем.
+    private var screenAsleep = false
+    /// Скрыт системой: сессия заблокирована.
+    private var sessionLocked = false
+    private var suspendedBySystem: Bool { screenAsleep || sessionLocked }
     /// Скрыт, потому что активное приложение занимает экран целиком.
     private var hiddenForFullScreen = false
     /// Последнее известное «Уменьшение движения»: уведомления о других опциях игнорируем.
@@ -151,11 +155,11 @@ final class CompanionController: NSObject {
 
         let workspace = NSWorkspace.shared.notificationCenter
         workspace.addObserver(self, selector: #selector(systemDidWake), name: NSWorkspace.didWakeNotification, object: nil)
-        workspace.addObserver(self, selector: #selector(screenWentAway), name: NSWorkspace.screensDidSleepNotification, object: nil)
-        workspace.addObserver(self, selector: #selector(screenCameBack), name: NSWorkspace.screensDidWakeNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(screensSlept), name: NSWorkspace.screensDidSleepNotification, object: nil)
+        workspace.addObserver(self, selector: #selector(screensWoke), name: NSWorkspace.screensDidWakeNotification, object: nil)
         let distributed = DistributedNotificationCenter.default()
-        distributed.addObserver(self, selector: #selector(screenWentAway), name: Notification.Name("com.apple.screenIsLocked"), object: nil)
-        distributed.addObserver(self, selector: #selector(screenCameBack), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
+        distributed.addObserver(self, selector: #selector(sessionDidLock), name: Notification.Name("com.apple.screenIsLocked"), object: nil)
+        distributed.addObserver(self, selector: #selector(sessionDidUnlock), name: Notification.Name("com.apple.screenIsUnlocked"), object: nil)
         NotificationCenter.default.addObserver(
             self, selector: #selector(screensChanged),
             name: NSApplication.didChangeScreenParametersNotification, object: nil
@@ -233,11 +237,19 @@ final class CompanionController: NSObject {
     }
 
     func returnToCorner() {
-        guard let area = NSScreen.main?.visibleFrame else { return }
-        apply(engine.handle(.dragBegan, now: now))
+        guard let area = (panel.screen ?? NSScreen.main)?.visibleFrame else { return }
         let corner = prefs.character == .v && prefs.vikchaRoute == .screenBottom
             ? Layout.walkPoint(figure: view.mothFrame, in: area, fraction: 1)
             : Layout.corner(size: panel.frame.size, in: area, margin: 8)
+        // Открытый чат при закрытии уводит призрака «домой» полётом; домом делаем угол,
+        // иначе полёт перезапишет поставленную здесь позицию.
+        if engine.mode == .console {
+            consoleHome = corner
+            apply(engine.handle(.closeConsole, now: now))
+            return
+        }
+        apply(engine.handle(.dragBegan, now: now))
+        stopFlight(snap: false)
         panel.setFrameOrigin(corner)
         apply(engine.handle(.dragEnded, now: now))
         savePosition()
@@ -902,7 +914,9 @@ final class CompanionController: NSObject {
     private func fastTick() {
         if prefs.character == .v, prefs.vikchaRoute == .windowEdge, flight == nil, !view.isDragging,
            engine.mode == .idle, now >= nextWindowCheck {
-            nextWindowCheck = now + 0.45
+            // Список окон — запрос к WindowServer. Пока курсор стоит, окна почти никогда не
+            // двигаются: опрашиваем реже; смена приложения сбрасывает ожидание (frontmostAppChanged).
+            nextWindowCheck = now + (calmTimer ? 2 : 0.45)
             if let target = windowWalkTarget(at: windowPosition), target != panel.frame.origin {
                 panel.setFrameOrigin(target)
                 followBubble()
@@ -1307,15 +1321,16 @@ final class CompanionController: NSObject {
         rebuildView()
     }
 
-    @objc private func screenWentAway() {
-        guard !suspendedBySystem else { return }
-        suspendedBySystem = true
-        if !hiddenByUser { updateVisibility() }
-    }
+    @objc private func screensSlept() { setSystemSuspension(screenAsleep: true) }
+    @objc private func screensWoke() { setSystemSuspension(screenAsleep: false) }
+    @objc private func sessionDidLock() { setSystemSuspension(locked: true) }
+    @objc private func sessionDidUnlock() { setSystemSuspension(locked: false) }
 
-    @objc private func screenCameBack() {
-        guard suspendedBySystem else { return }
-        suspendedBySystem = false
+    private func setSystemSuspension(screenAsleep asleep: Bool? = nil, locked: Bool? = nil) {
+        let wasSuspended = suspendedBySystem
+        if let asleep { screenAsleep = asleep }
+        if let locked { sessionLocked = locked }
+        guard suspendedBySystem != wasSuspended else { return }
         if !hiddenByUser { updateVisibility() }
     }
 
@@ -1330,6 +1345,7 @@ final class CompanionController: NSObject {
     /// Это уведомление система может прислать не из главного потока (как и смену режима питания).
     @objc private nonisolated func frontmostAppChanged() {
         Task { @MainActor in
+            self.nextWindowCheck = 0
             self.closeWhenAnotherAppIsFrontmost()
             self.updateFullScreenHide()
         }

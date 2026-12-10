@@ -420,6 +420,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 enum SinMinionsMain {
     @MainActor
     static func main() {
+        // Запись в пайп уже завершившегося процесса (curl, команда в /shell) по умолчанию
+        // убивает приложение сигналом раньше, чем write успевает вернуть ошибку.
+        signal(SIGPIPE, SIG_IGN)
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate

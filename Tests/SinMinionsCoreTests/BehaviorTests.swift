@@ -1603,12 +1603,14 @@ final class UpdatesTests: XCTestCase {
         {"tag_name":"v0.2.0","name":"","body":"Заметки","html_url":"https://github.com/claudesiniakov/sinminions/releases/tag/v0.2.0",
          "assets":[
           {"name":"SinMinions.zip","browser_download_url":"https://github.com/claudesiniakov/sinminions/releases/download/v0.2.0/SinMinions.zip","size":123},
-          {"name":"SinMinions.zip.sha256","browser_download_url":"https://github.com/claudesiniakov/sinminions/releases/download/v0.2.0/SinMinions.zip.sha256","size":80}]}
+          {"name":"SinMinions.zip.sha256","browser_download_url":"https://github.com/claudesiniakov/sinminions/releases/download/v0.2.0/SinMinions.zip.sha256","size":80},
+          {"name":"SinMinions.zip.sig","browser_download_url":"https://github.com/claudesiniakov/sinminions/releases/download/v0.2.0/SinMinions.zip.sig","size":89}]}
         """
         let release = try ReleaseFeed.parse(Data(json.utf8))
         XCTAssertEqual(release.version, AppVersion("0.2.0"))
         XCTAssertEqual(release.archiveSize, 123)
         XCTAssertNotNil(release.checksumURL)
+        XCTAssertEqual(release.signatureURL?.lastPathComponent, "SinMinions.zip.sig")
 
         let foreign = json.replacingOccurrences(of: "github.com/claudesiniakov/sinminions/releases/download", with: "example.com/x")
         XCTAssertThrowsError(try ReleaseFeed.parse(Data(foreign.utf8)))
